@@ -1,0 +1,191 @@
+// 賽道產生器：不碰畫面，node 可以直接跑。
+// 一關 = 「並行段」（五條水道靠近，可以跳水道）和「特技段」（每條各走各的）交錯，最後匯入漩渦碗。
+// 所有水道共用進度 u；同樣前進 1 的 u，每條水道的實際長度不同，這就是快慢的秘密。
+const { sin, cos, PI, abs, min, max, hypot, sqrt, sign } = Math
+export const LANES = 5, HALF = 2.2, BOWL = 5
+export const clamp = (v, a, b) => max(a, min(b, v))
+export const rng = seed => { let n = seed % 2147483646 + 1; for (let i = 0; i < 4; i++) n = n * 16807 % 2147483647; return (a = 1, b) => { n = n * 16807 % 2147483647; const r = n / 2147483647; return b === undefined ? r * a : a + r * (b - a) } }
+export const add = (a, b, s = 1) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s], sub = (a, b) => add(a, b, -1), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len = a => hypot(...a), unit = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l] }, mix = (a, b, t) => add(a, sub(b, a), t)
+const rot = (v, k, a) => { const c = cos(a), s = sin(a), d = dot(k, v) * (1 - c), x = cross(k, v); return [v[0] * c + x[0] * s + k[0] * d, v[1] * c + x[1] * s + k[1] * d, v[2] * c + x[2] * s + k[2] * d] }
+export const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t) }
+const UP = [0, 1, 0], TILT = -5 // 每段頭尾都用同樣的下坡角度，才能無縫相接
+
+// ───────── 烏龜繪圖：每節是 [長度, 抬頭角度, 右轉角度]，角度緩進緩出 ─────────
+const ease = t => smooth(t / .25) * smooth((1 - t) / .25) / .75
+function turtle(segs) {
+  let p = [0, 0, 0], f = rot([0, 0, -1], [1, 0, 0], TILT * PI / 180), u = rot(UP, [1, 0, 0], TILT * PI / 180)
+  const out = [{ p, u }]
+  for (const [l, pitch = 0, yaw = 0, tag] of segs) {
+    const n = max(1, Math.round(l / .5)), ds = l / n
+    for (let i = 0; i < n; i++) {
+      const k = ease((i + .5) / n) / n * PI / 180, r = cross(f, u)
+      if (pitch) { f = rot(f, r, pitch * k); u = rot(u, r, pitch * k) }
+      if (yaw) { f = rot(f, UP, -yaw * k); u = rot(u, UP, -yaw * k) }
+      f = unit(f); p = add(p, f, ds); out.push({ p, u, tag })
+    }
+  }
+  return out
+}
+// 每個特技留兩個未知數 a、b（長度或坡度），用牛頓法解到終點剛好落在前方 D、下方 H
+function fit(make, D, H, a = 12, b = 14, lo = [4, 3], hi = [130, 90]) {
+  const miss = (a, b) => { const e = turtle(make(a, b)).at(-1).p; return [-e[2] - D, -e[1] - H] }
+  for (let i = 0; i < 9; i++) {
+    const o = miss(a, b), x = miss(a + 1, b), y = miss(a, b + 1), A = x[0] - o[0], C = x[1] - o[1], B = y[0] - o[0], E = y[1] - o[1], d = A * E - B * C || 1e-6
+    a = clamp(a - (o[0] * E - B * o[1]) / d, lo[0], hi[0]); b = clamp(b - (A * o[1] - C * o[0]) / d, lo[1], hi[1])
+  }
+  const pts = turtle(make(a, b)), e = pts.at(-1).p, off = [-e[0], -H - e[1], -D - e[2]]
+  return Object.assign(pts.map((q, i) => ({ ...q, p: add(q.p, off, smooth(i / (pts.length - 1))) })), { a, b, off: len(off) })
+}
+
+// ───────── 特技：out 表示往外側的方向（-1 左、1 右） ─────────
+export const STUNTS = {
+  loop: { name: '大迴圈', make: (D, H) => fit((a, b) => [[a], [14, -34], [b], [16, 34], [66, 360, 0, 'loop'], [30]], D, H), side: 'loop' },
+  loop2: { name: '雙迴圈', make: (D, H) => fit((a, b) => [[a], [14, -36], [b], [16, 36], [50, 360, 0, 'loop'], [7], [50, 360, 0, 'loop'], [30]], D, H), side: 'loop' },
+  cliff: { name: '斷崖', make: (D, H) => fit((a, b) => [[a], [13, -83], [b, 0, 0, 'fall'], [26, 83, 0, 'land'], [12]], D, H), land: true },
+  trap: { name: '活門墜落', make: (D, H) => fit((a, b) => [[a], [6, -84, 0, 'trap'], [b, 0, 0, 'fall'], [26, 84, 0, 'land'], [14]], D, H), land: true },
+  steps: { name: '三段跳崖', make: (D, H) => fit((a, b) => [[a], [9, -b], [7], [11, b], [6], [9, -b], [7], [11, b], [6], [9, -b], [7], [13, b], [a]], D, H, 14, 50, [3, 15], [60, 80]) },
+  hills: { name: '雲霄飛車', make: (D, H) => fit((a, b) => [[a], [14, -b], [8], [18, b + 26], [16, -b - 26], [6], [16, b + 14], [13, -b * .5 - 14], [12, b * .5], [a]], D, H, 6, 46, [2, 20], [40, 75]) },
+  climb: { name: '逆坡噴射', make: (D, H) => fit((a, b) => [[a], [16, 43], [20, 0, 0, 'jet'], [22, -112], [b, 0, 0, 'fall'], [28, 69, 0, 'land'], [10]], D, H), land: true },
+  air: { name: '斷橋飛越', make: (D, H) => { const p = fit((a, b) => [[a], [12, -30], [b], [16, 48, 0, 'ramp'], [36, -44, 0, 'gap'], [16, 26, 0, 'land'], [10]], D, H); return p }, land: true },
+  helix: { name: '螺旋塔', outer: true, make: (D, H, out) => fit((a, b) => [[a], [16, -b, 60 * out], [66, 0, 240 * out], [16, b, 60 * out], [a]], D, H, 40, 8, [4, -4], [90, 60]) },
+  snake: { name: '大漏斗', outer: true, make: (D, H, out) => fit((a, b) => [[a], [14, -b, 50 * out], [30, 0, -100 * out], [30, 0, 100 * out], [30, 0, -100 * out], [14, b, 50 * out], [a]], D, H, 12, 10, [2, -4], [90, 60]) },
+  cork: { name: '開瓶器', make(D, H, out) {
+    const n = 220, R = 4.6, t0 = TILT * PI / 180, base = fit((a, b) => [[a], [16, -26], [b], [18, 26], [70, 0, 0, 'cork'], [6]], D, H), idx = base.flatMap((q, i) => q.tag === 'cork' ? [i] : []), a = idx[0], b = idx.at(-1)
+    return base.map((q, i) => { if (i < a || i > b) return q; const th = 2 * PI * smooth((i - a) / (b - a)), f = [0, sin(t0), -cos(t0)], y = [0, cos(t0), sin(t0)]; return { p: add(add(q.p, [1, 0, 0], out * R * sin(th)), y, R * (1 - cos(th))), u: add([-out * sin(th), 0, 0], y, cos(th)), tag: 'cork' } })
+  } },
+}
+
+// ───────── 並行段的主線變化 ─────────
+const FLOWS = {
+  sweep: s => [[20], [70, 0, 62 * s], [24], [80, 0, -84 * s], [30, 0, 22 * s], [14]],
+  camel: () => [[18], [30, -20], [34, 36], [34, -34], [34, 34], [34, -30], [30, 14], [16]],
+  hairpin: s => [[20], [104, 0, 128 * s], [22], [96, 0, -128 * s], [12]],
+  dive: s => [[24], [30, -24], [34, 0, 20 * s], [36, 24], [60, 0, -40 * s], [30, 0, 20 * s], [16]],
+  moguls: s => [[14], ...Array.from({ length: 5 }, (_, i) => [[18, -15], [18, 15 + (i % 2 ? 4 : -4)]]).flat(), [44, 0, 34 * s], [44, 0, -34 * s], [12]],
+  surge: s => [[20], [26, -18], [30, 34], [22], [30, -34], [30, 18], [46, 0, 40 * s], [46, 0, -40 * s], [12]],
+}
+
+// ───────── 四個世界，加上每次都不同的驚喜關 ─────────
+export const WORLDS = {
+  candy: { name: '糖果樂園', type: '亮面 U 型水道', flows: ['sweep', 'camel', 'moguls', 'sweep'], splits: [
+    { name: '彩虹大迴圈', D: 118, H: 24, lanes: ['helix', 'loop', 'hills', 'loop2', 'snake'] },
+    { name: '開瓶器大道', D: 126, H: 20, lanes: ['snake', 'cork', 'hills', 'loop', 'helix'] },
+    { name: '糖霜跳台', D: 122, H: 30, lanes: ['helix', 'air', 'steps', 'loop', 'snake'] } ] },
+  sunset: { name: '夕陽海灣', type: '木造水槽', flows: ['dive', 'hairpin', 'surge', 'sweep'], splits: [
+    { name: '落日斷崖', D: 96, H: 46, lanes: ['helix', 'cliff', 'trap', 'steps', 'snake'] },
+    { name: '斷橋飛越', D: 124, H: 24, lanes: ['snake', 'air', 'hills', 'climb', 'helix'] },
+    { name: '逆流燈塔', D: 118, H: 34, lanes: ['helix', 'climb', 'cliff', 'air', 'snake'] } ] },
+  sky: { name: '雲上天空', type: '金邊玻璃半管', flows: ['camel', 'surge', 'sweep', 'dive'], splits: [
+    { name: '雙子迴圈', D: 134, H: 26, lanes: ['snake', 'loop2', 'steps', 'loop', 'helix'] },
+    { name: '天空墜落', D: 104, H: 62, lanes: ['helix', 'trap', 'cliff', 'climb', 'snake'] },
+    { name: '雲端飛越', D: 128, H: 28, lanes: ['helix', 'cork', 'air', 'loop', 'snake'] } ] },
+  ocean: { name: '海底世界', type: '透明圓管', flows: ['hairpin', 'moguls', 'dive', 'camel'], splits: [
+    { name: '深海活門', D: 98, H: 50, lanes: ['helix', 'trap', 'cliff', 'climb', 'snake'] },
+    { name: '鯨魚開瓶器', D: 128, H: 22, lanes: ['helix', 'cork', 'air', 'loop2', 'snake'] },
+    { name: '海溝飛車', D: 122, H: 34, lanes: ['snake', 'loop', 'hills', 'steps', 'helix'] } ] },
+}
+/** 驚喜關：隨機世界外觀，特技、順序、高低差全部重抽，保證五條水道都不同 */
+const trackRng = seed => rng(seed * 7919 + 13)
+/** 這個種子的驚喜關會用哪個場景 */
+export const surpriseLook = seed => surprise(trackRng(seed)).look
+function surprise(R) {
+  const pick = a => a[Math.floor(R(a.length))], flows = Object.keys(FLOWS), world = pick(Object.keys(WORLDS)), used = new Set()
+  const splits = [0, 1, 2].map(i => {
+    const deep = i === 1, bag = Object.keys(STUNTS).filter(k => !STUNTS[k].outer).sort(() => R() - .5).sort((a, b) => used.has(a) - used.has(b))
+    // 迴圈和開瓶器會往旁邊移，放中間會撞到鄰道
+    const mid = bag.find(k => !/loop|cork/.test(k)), rest = bag.filter(k => k !== mid); bag.splice(0, 9, rest[0], mid, rest[1]); bag.forEach(k => used.add(k))
+    const outer = R() < .5 ? ['helix', 'snake'] : ['snake', 'helix']
+    return { name: '？？？', D: 134, H: deep ? 56 : R(24, 38), lanes: [outer[0], ...bag, outer[1]] }
+  })
+  return { ...WORLDS[world], look: world, name: '驚喜關', flows: flows.sort(() => R() - .5).slice(0, 4), splits }
+}
+
+const GAP = 6.5 // 相鄰水道的標準間距
+export function build(id, seed = 1) {
+  const R = trackRng(seed), W = id === 'surprise' ? surprise(R) : WORLDS[id], look = W.look || id
+  const raw = Array.from({ length: LANES }, () => []), sections = []
+  let o = [0, 0, 0], yaw = 0, u = 0
+  const world = (p, ang) => { const c = cos(ang), s = sin(ang); return [p[0] * c + p[2] * -s, p[1], p[0] * s + p[2] * c] }
+  // 把一段（每條水道一串點）接到全域座標，並重新取樣成每 1 個 u 一點
+  const push = (type, name, lanes, end, turn, extra) => {
+    const L = lanes.map(q => { const d = [0]; for (let i = 1; i < q.length; i++) d.push(d[i - 1] + len(sub(q[i].p, q[i - 1].p))); return d }), n = Math.round(L.reduce((a, d) => a + d.at(-1), 0) / LANES), marks = []
+    lanes.forEach((q, k) => {
+      const d = L[k]; let j = 0; const mark = {}
+      for (let i = 0; i < n; i++) {
+        let t; if (type === 'flow') { t = (q.length - 1) * i / n; j = min(q.length - 2, Math.floor(t)); t -= j } else { const s = d.at(-1) * i / n; while (d[j + 1] < s) j++; t = (s - d[j]) / (d[j + 1] - d[j] || 1) }
+        const tag = q[j + 1].tag
+        raw[k].push({ p: add(o, world(mix(q[j].p, q[j + 1].p, t), yaw)), u: world(mix(q[j].u, q[j + 1].u, t), yaw), tag, flat: type === 'flow' })
+        if (tag) { mark[tag] ??= [u + i, u + i]; mark[tag][1] = u + i }
+      }
+      marks.push(mark)
+    })
+    sections.push({ type, name, from: u, to: u + n, marks, ...extra }); u += n; o = add(o, world(end, yaw)); yaw += turn
+  }
+  let side = R() < .5 ? -1 : 1
+  W.flows.forEach((kind, i) => {
+    const spine = turtle(FLOWS[kind](side)); side = -side
+    const ph = Array.from({ length: LANES }, () => [R(6.28), R(6.28), R(.8, 1.25), R(.8, 1.25)]), N = spine.length - 1, last = spine[N]
+    const head = q => Math.atan2(q[0], -q[2])
+    // 五條水道分上下層，中途互換高度；往低處跳容易，往高處跳要等換層
+    const deal = () => { let a; do a = [-4.6, -2.2, 0, 2.5, 5].sort(() => R() - .5); while (a.some((v, i) => i && abs(v - a[i - 1]) > 7.5)); return a }, tier = [deal(), deal()], swap = N / 4 + R(-14, 14)
+    const lanes = raw.map((_, k) => spine.map(({ p, u: up }, j) => {
+      const f = unit(sub(spine[min(N, j + 1)].p, spine[max(0, j - 1)].p)), r = unit(cross(f, UP)), s = j / 2, w = smooth(s / 34) * smooth((N - j) / 2 / 34), a = ph[k]
+      const x = (k - 2) * GAP + w * ((k - 2) * .5 * (1 + sin(s / 31 * a[2] + ph[0][0])) + .7 * sin(s / 24 * a[3] + a[0])), g = smooth((s - swap + 30) / 60), y = w * (tier[0][k] * (1 - g) + tier[1][k] * g + .5 * sin(s / 21 * a[2] + a[1]))
+      return { p: add(add(p, r, x), up, y), u: up }
+    }))
+    const f = sub(last.p, spine[N - 1].p)
+    push('flow', kind, lanes, last.p, head(f))
+    const S = W.splits[i]; if (!S) return
+    const parts = S.lanes.map((m, k) => {
+      const out = k < 2 ? -1 : 1, st = STUNTS[m], q = st.make(S.D, S.H, out), n = q.length - 1, loops = q.map((v, j) => v.tag === 'loop' ? j : -1).filter(j => j >= 0)
+      return Object.assign(q.map((v, j) => {
+        const t = j / n, fan = (k - 2) * 9.5 * smooth(t / .24) * smooth((1 - t) / .24)
+        let drift = 0; if (loops.length) { const a = loops[0], b = loops.at(-1), S2 = st === STUNTS.loop2 ? 6.4 : 4; drift = S2 * (j < a ? -smooth((j / a - .3) / .7) : j > b ? smooth((n - j) / (n - b)) : -1 + 2 * (j - a) / (b - a)) }
+        return { ...v, p: add(v.p, [(k - 2) * GAP + fan - out * drift, 0, 0]) }
+      }), { a: q.a, b: q.b, off: q.off })
+    })
+    push('split', S.name, parts, [0, -S.H, -S.D], 0, { stunts: S.lanes, fits: parts.map(p => [p.a, p.b, p.off]) })
+  })
+  // 漩渦碗：從外緣繞三圈半滑到中央
+  const lap = 3.25, R0 = 27, R1 = 5.5, depth = 11, fwd = world([0, 0, -1], yaw), right = world([1, 0, 0], yaw), E = add(add(o, fwd, 20), UP, -5), hub = add(E, right, R0), spiral = []
+  { let a = 0; while (a < lap * 2 * PI) { const t = a / (lap * 2 * PI), r = R0 + (R1 - R0) * t; spiral.push({ r, a }); a += 1 / r } }
+  const bowl = { hub, R0, R1, depth, fwd, right, from: u, to: u + 20 + spiral.length, spiral, y: r => depth * (r / R0) ** 2 - depth }
+  const length = bowl.to
+
+  // 每條水道的切線、法線、曲率
+  const lanes = raw.map(q => {
+    const n = q.length, P = q.map(v => v.p), T = P.map((_, i) => sub(P[min(n - 1, i + 1)], P[max(0, i - 1)])), ds = T.map((t, i) => len(t) / (i && i < n - 1 ? 2 : 1)), F = T.map(unit)
+    let N = q.map((v, i) => { let w = v.u; if (v.flat) { const c = add(F[min(n - 1, i + 4)], F[max(0, i - 4)], -1), r = unit(cross(F[i], UP)); w = add(add([0, 0, 0], UP), r, clamp(dot(c, r) / 8 * 20, -.6, .6)) } return unit(add(w, F[i], -dot(w, F[i]))) })
+    for (let pass = 0; pass < 3; pass++) N = N.map((_, i) => { let s = [0, 0, 0]; for (let j = -3; j <= 3; j++) s = add(s, N[clamp(i + j, 0, n - 1)]); return unit(add(s, F[i], -dot(s, F[i]))) })
+    const K = F.map((_, i) => { const a = max(0, i - 2), b = min(n - 1, i + 2); return add(F[b], F[a], -1).map(v => v / ((b - a) * ds[i])) })
+    return { P, F, N, ds, kn: K.map((c, i) => dot(c, N[i])), kr: K.map((c, i) => dot(c, cross(F[i], N[i]))), tag: q.map(v => v.tag), length: ds.reduce((a, b) => a + b, 0) }
+  })
+  // 整體抬高，最低點離海面 9 公尺
+  const low = min(hub[1] - depth - 6, ...lanes.map(l => min(...l.P.map(p => p[1])))), lift = 9 - low
+  for (const l of lanes) for (const p of l.P) p[1] += lift; hub[1] += lift
+  // 空中水道：外星人用，取五條的平均再抬高
+  const sky = Array.from({ length: Math.ceil(u / 30) + 2 }, (_, i) => { const j = min(i * 30, u - 1), ps = lanes.map(l => l.P[j]), m = ps.reduce((a, p) => add(a, p, 1 / LANES), [0, 0, 0]); return [m[0], max(...ps.map(p => p[1])) + 13, m[2]] })
+  // 越長的水道流速越快；再加一點隱藏的運氣。流速快的比較滑
+  const mean = lanes.reduce((a, l) => a + l.length, 0) / LANES, luck = [-.018, -.009, 0, .009, .018].sort(() => R() - .5)
+  lanes.forEach((l, k) => { l.flow = clamp((l.length / mean) ** .85 + luck[k], .86, 1.16) }); const f0 = min(...lanes.map(l => l.flow)), f1 = max(...lanes.map(l => l.flow)); for (const l of lanes) l.slip = (l.flow - f0) / (f1 - f0 || 1)
+  return { id, seed, look, name: W.name, type: W.type, lanes, sections, bowl, sky, end: u, length }
+}
+
+const lerpN = (a, i, f) => a[i] + (a[min(a.length - 1, i + 1)] - a[i]) * f
+/** 水道 k 在進度 u 的座標框：位置 p、前 f、上 n、右 r、每單位 u 的實際長度 ds */
+export function frame(T, k, u) {
+  if (k === BOWL || u >= T.end) return bowlFrame(T, u)
+  const l = T.lanes[k], c = clamp(u, 0, l.P.length - 1.001), i = Math.floor(c), t = c - i, f = unit(mix(l.F[i], l.F[i + 1], t)), n0 = mix(l.N[i], l.N[i + 1], t), n = unit(add(n0, f, -dot(n0, f)))
+  return { p: mix(l.P[i], l.P[i + 1], t), f, n, r: cross(f, n), ds: lerpN(l.ds, i, t), kn: lerpN(l.kn, i, t), kr: lerpN(l.kr, i, t), tag: l.tag[i], down: -f[1] }
+}
+function bowlFrame(T, u) {
+  const b = T.bowl, i = clamp(u - b.from - 20, 0, b.spiral.length - 1.001), j = Math.floor(i), q = b.spiral[j], w = b.spiral[j + 1], t = i - j, r = q.r + (w.r - q.r) * t, a = q.a + (w.a - q.a) * t
+  const out = add(b.right.map(v => -v * cos(a)), b.fwd, sin(a)), f = add(b.right.map(v => v * sin(a)), b.fwd, cos(a)), tilt = Math.atan(2 * b.depth * r / b.R0 ** 2), n = unit(add([0, cos(tilt), 0], out, -sin(tilt)))
+  return { p: add(add(b.hub, out, r), UP, b.y(r)), f, n, r: cross(f, n), ds: 1, kn: .01, kr: 1 / r, tag: 'bowl', down: .16, radius: r }
+}
+/** 進度 u、橫向 x、離水面高度 y → 世界座標 */
+export const spotAt = (T, k, u, x = 0, y = 0) => { const q = frame(T, k, u); return add(add(q.p, q.r, x), q.n, y) }
+export const sectionAt = (T, u) => T.sections.find(s => u < s.to) || null
+export const bed = (look, x) => { const a = abs(x) / HALF; return look === 'sunset' ? max(0, a - .62) * 2.6 : look === 'ocean' ? 2.35 - sqrt(max(.2, 2.35 ** 2 - min(abs(x), 2.2) ** 2)) : look === 'sky' ? .85 * a ** 2 : 1.2 * a ** 2.2 }
+export function skyAt(T, u) { const i = clamp(u / 30, 0, T.sky.length - 1.001), j = Math.floor(i), t = i - j, g = m => T.sky[clamp(m, 0, T.sky.length - 1)], [a, b, c, d] = [g(j - 1), g(j), g(j + 1), g(j + 2)]; return [0, 1, 2].map(e => .5 * (2 * b[e] + (c[e] - a[e]) * t + (2 * a[e] - 5 * b[e] + 4 * c[e] - d[e]) * t * t + (3 * b[e] - a[e] - 3 * c[e] + d[e]) * t ** 3)) }

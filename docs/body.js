@@ -1,0 +1,92 @@
+// 角色：讀取雕好的模型，用彈簧帶動骨架，動作才會軟軟的
+import * as THREE from 'three'
+import { BONES, CAST } from './cast.js'
+export { CAST }
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), UP = V(0, 1, 0), { min, max, sin, cos, exp, abs } = Math
+
+// ───────── 模型 ─────────
+export async function loadCast(url = 'cast.bin') {
+  const buf = await new Response((await fetch(url)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), size = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, size))), base = 4 + size, out = {}
+  for (const c of head) {
+    const get = (T, [at, n]) => new T(buf, base + at, n), g = new THREE.BufferGeometry(), A = (name, T, key, k, norm) => g.setAttribute(name, new THREE.BufferAttribute(get(T, c[key]), k, norm))
+    // 位置與索引存的是前後差，先加回來
+    const pos = new Float32Array(c.n * 3), d = get(Int16Array, c.pos), idx = new Uint16Array(c.idx[1]), e = get(Int16Array, c.idx); for (let i = 0; i < d.length; i++) pos[i] = d[i] / 16000 + (i < 3 ? 0 : pos[i - 3]); for (let i = 0; i < e.length; i++) idx[i] = e[i] + (i ? idx[i - 1] : 0)
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); A('normal', Int8Array, 'nor', 3, true); A('color', Uint8Array, 'col', 4, true); A('mat', Uint8Array, 'mat', 4); A('skinIndex', Uint8Array, 'bone', 4); A('skinWeight', Uint8Array, 'weight', 4, true)
+    g.setIndex(new THREE.BufferAttribute(idx, 1)); g.boundingSphere = new THREE.Sphere(V(0, .9, 0), 1.8); out[c.id] = g
+  }
+  return out
+}
+const NOISE = `float h31(vec3 p){p=fract(p*.3183099+vec3(.11,.17,.13));p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float nz(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z);}`
+const BUMPY = (n, k) => `{float n=${n};vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);normal=normalize(normal-${k}*(cross(dy,normal)*dFdx(n)+cross(normal,dx)*dFdy(n))/max(dot(dx,cross(dy,normal)),1e-7));}`
+// 泳裝花紋：p 是模型座標，回傳 0 底色、1 配色、2 黃色花心
+const PATTERN = `float cloth(vec3 p,float id){float a=atan(p.x-(id>4.5&&p.y<.8?.09*sign(p.x):0.),-p.z),w=fwidth(p.y)+1e-4;if(id<.5)return 0.;
+if(id<1.5){float f=abs(fract(p.y/.052)-.5)*.052;return smoothstep(.0155,.0155-w,f);}
+if(id<2.5){float b=p.y/.055,i=floor(b);vec2 q=vec2(fract(a/.42+i*.5)-.5,fract(b)-.5)*vec2(.06,.055);return smoothstep(.0145+w,.0145,length(q));}
+if(id<3.5)return smoothstep(.022+w,.022,abs(p.z-.005))*step(.1,abs(p.x));
+if(id<4.5){float d=abs(abs(p.x)-.088-.06*abs(p.y-1.));return smoothstep(.0125+w,.0125,d);}
+float b=p.y/.085,i=floor(b);vec2 q=vec2(fract(a/.75+i*.5)-.5,fract(b)-.5);float r=length(q),t=atan(q.y,q.x),v=w*12.;return max(smoothstep(.31+.1*cos(t*5.)+v,.31+.1*cos(t*5.),r),2.*smoothstep(.1+v,.1,r));}`
+function bodyMat(trim) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: .9 })
+  m.onBeforeCompile = s => {
+    s.uniforms.trim = { value: new THREE.Color(trim) }
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mat;varying vec4 vM;varying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvM=mat;vB=position;')
+    // 種類：0 皮膚（帶水光）1 頭髮 2 布 3 亮面 4 金屬 5 橡膠 6 花瓣
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vM;varying vec3 vB;uniform vec3 trim;${NOISE}${PATTERN}`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor=kd<.5?mix(.3,.56,wet):kd<1.5?.42:kd<2.5?.7:kd<3.5?.1:kd<4.5?.25:kd<5.5?.32:.8;`)
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=kd>3.5&&kd<4.5?1.:0.;')
+      .replace('#include <color_fragment>', `#include <color_fragment>\nfloat kd=floor(vM.x+.5),ao=vM.z/255.,wet=nz(vB*13.),px=length(fwidth(vB)),strand=0.;diffuseColor.rgb=pow(diffuseColor.rgb,vec3(2.2));if(vM.w>.5){float e=(vM.w/255.-.5)/14.;if(kd>.5&&kd<1.5)e+=(nz(vB*vec3(230.,40.,230.))-.5)*.007;if(e>0.)discard;}if(kd>1.5&&kd<2.5&&vM.w>.5){float e=(vM.w/255.-.5)/14.,id=floor(vM.y+.5),wide=step(7.5,id),k=cloth(vB,id-8.*wide),c=mix(.011,.023,wide),hem=clamp((e+c)/min(fwidth(e)+1e-5,.003)+1.,0.,1.);diffuseColor.rgb=mix(mix(diffuseColor.rgb,trim,min(k,1.)),vec3(1.,.62,.05),max(k-1.,0.));diffuseColor.rgb=mix(diffuseColor.rgb,trim,hem);}if(kd<.5)diffuseColor.rgb*=mix(vec3(.62,.36,.3),vec3(1.),ao);else diffuseColor.rgb*=mix(.4,1.,ao);if(kd>.5&&kd<1.5){strand=nz(vB*vec3(190.,26.,190.));diffuseColor.rgb*=mix(1.,.55+.9*strand,smoothstep(.02,.004,px));}`)
+      .replace('#include <normal_fragment_maps>', `if(kd>.5&&kd<1.5&&px<.012)${BUMPY('strand', '.0022*smoothstep(.01,.003,px)')}if(kd>1.5&&kd<2.5&&px<.006)${BUMPY('sin(vB.x*420.+vB.z*420.)*sin(vB.y*504.)', '.0009*smoothstep(.006,.002,px)')}`)
+      .replace('#include <opaque_fragment>', `float rim=pow(1.-saturate(dot(normal,normalize(vViewPosition))),2.6);outgoingLight+=diffuseColor.rgb*(kd<.5?vec3(.75,.42,.32):vec3(kd<1.5?.5:kd<2.5||kd>5.5?.4:.12))*rim*ao;outgoingLight*=mix(.78,1.,ao);\n#include <opaque_fragment>`)
+  }
+  return m
+}
+
+// ───────── 姿勢：每根骨頭寫「朝哪個方向」，x 右、y 上、z 後；左右對稱時只寫右邊，不對稱再用 L 覆蓋 ─────────
+const POSE = {
+  sit: { y: .13, torso: [0, .9, .44], head: [0, 1, -.04], arm: [.86, .4, -.05], fore: [.4, .88, -.25], leg: [.16, .3, -.94], shin: [.05, -.24, -.97] },
+  lie: { y: .11, torso: [0, .1, .99], head: [0, .52, .85], arm: [.5, -.05, .5], fore: [-.28, .05, -.95], leg: [.08, .02, -1], shin: [-.05, .0, -1] },
+  stand: { y: .7, yaw: -1.05, torso: [.05, .95, -.28], head: [.05, 1, -.05], face: 1, arm: [.95, .12, .1], fore: [.86, .42, -.3], leg: [.6, -.76, -.24], shin: [.22, -.96, .16], L: { arm: [-.95, .3, 0], fore: [-.88, .1, -.42], leg: [-.6, -.76, -.24], shin: [-.24, -.96, .14] } },
+  fly: { y: .82, torso: [0, .95, -.3], head: [0, 1, .1], arm: [.8, .62, -.1], fore: [.72, .7, .05], leg: [.45, -.55, -.7], shin: [.2, -.7, .68], L: { leg: [-.5, -.8, .3], shin: [-.2, -.6, .77] } },
+  hang: { y: .9, torso: [0, .98, .15], head: [0, 1, .3], arm: [.35, .93, -.2], fore: [.1, .98, -.2], leg: [.14, -.95, .2], shin: [.03, -.8, .6] },
+  dizzy: { y: .13, torso: [0, .98, .1], head: [.35, .9, 0], arm: [.9, -.2, -.3], fore: [.7, .3, -.6], leg: [.4, .2, -.86], shin: [.2, -.3, -.9] },
+  carry: { y: .85, torso: [0, .9, -.42], head: [0, .9, .4], arm: [.9, .1, -.4], fore: [.9, .35, -.2], leg: [.22, -.9, .35], shin: [.12, -.85, .5] },
+  cheer: { y: .85, torso: [0, 1, .05], head: [0, 1, .12], arm: [.55, .83, 0], fore: [.3, .95, 0], leg: [.14, -.98, 0], shin: [.02, -1, 0] },
+  sad: { y: .13, torso: [0, .93, -.36], head: [0, .8, -.6], arm: [.3, -.75, -.6], fore: [-.25, -.35, -.9], leg: [.16, .62, -.78], shin: [.04, -.86, -.5] },
+  drive: { y: .5, torso: [0, .88, -.47], head: [0, 1, .1], arm: [.42, -.42, -.8], fore: [.05, -.12, -1], leg: [.56, -.3, -.77], shin: [.2, -.9, .4] },
+}
+const REST = BONES.map(b => V(...b.end).sub(V(...b.at)).normalize()), LIMB = [['arm', 3, 5], ['fore', 4, 6], ['leg', 7, 9], ['shin', 8, 10]]
+
+export class Body {
+  constructor(cast, id) {
+    const who = CAST.find(c => c.id === id) || CAST[0], bones = BONES.map(b => { const o = new THREE.Bone(); o.name = b.name; return o })
+    BONES.forEach((b, i) => { const up = b.up < 0 ? [0, 0, 0] : BONES[b.up].at; bones[i].position.set(b.at[0] - up[0], b.at[1] - up[1], b.at[2] - up[2]); if (b.up >= 0) bones[b.up].add(bones[i]) })
+    this.id = who.id; this.tall = who.tall; this.root = new THREE.Group(); this.tilt = new THREE.Group(); this.root.add(this.tilt); this.tilt.add(bones[0]); bones[0].updateWorldMatrix(true, true)
+    const mesh = new THREE.SkinnedMesh(cast[who.id], bodyMat(who.trim)); mesh.bind(new THREE.Skeleton(bones), new THREE.Matrix4()); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; this.tilt.add(mesh); this.tilt.scale.setScalar(this.tall)
+    this.bones = bones; this.dir = {}; this.vel = {}; this.y = .3; this.vy = 0; this.yaw = 0; this.q = BONES.map(Q); this.t = Math.random() * 9
+    for (const k of ['torso', 'head', ...LIMB.flatMap(([n]) => [n + 'R', n + 'L']), 'hair']) { this.dir[k] = V(0, 1, 0); this.vel[k] = V() }
+    this.snap = true
+  }
+  /** pose 姿勢名；push 是身體感受到的加速度（自己的座標）；steer 左右傾；look 頭往左右看 */
+  update(pose, dt, { push = V(), steer = 0, look = 0, wave = 1 } = {}) {
+    const P = POSE[pose] || POSE.sit, t = this.t += dt, d = this.dir, fly = pose === 'fly' || pose === 'carry' ? 1 : .35, n = min(4, Math.ceil(dt / .012)), h = dt / n || 0
+    const goal = (k, [x, y, z], s = 1, stiff = 130, damp = 13, loose = .012) => { const g = V(x * s, y, z).normalize(), v = this.vel[k], a = d[k]; if (this.snap) { a.copy(g); return } for (let i = 0; i < n; i++) { v.addScaledVector(g.clone().sub(a), stiff * h).addScaledVector(v, -damp * h).addScaledVector(push, -loose * stiff * .1 * h); a.addScaledVector(v, h) } a.normalize() }
+    const sway = (f, a, p = 0) => sin(t * f + p) * a * wave
+    this.yaw += ((P.yaw || 0) - this.yaw) * (this.snap ? 1 : 1 - exp(-dt * 9)); const c = cos(this.yaw), s = sin(this.yaw), spin = v => [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c]
+    goal('torso', [P.torso[0] + steer * .3, P.torso[1], P.torso[2]], 1, 95, 11, .03); goal('head', [P.head[0] + steer * .12 + sway(2.1, .05), P.head[1], P.head[2] + sway(3.3, .03)], 1, 75, 8, .05)
+    for (const [name] of LIMB) for (const m of [1, -1]) { let v = m < 0 ? P.L?.[name] || [-P[name][0], P[name][1], P[name][2]] : P[name]; v = P.yaw ? spin(v) : v; const up = name === 'arm' || name === 'fore'; goal(name + (m > 0 ? 'R' : 'L'), [v[0] + (up ? steer * .2 : 0), v[1] + (up ? sway(9 * fly + 3, .1 * fly + .04, m + (name === 'fore')) : sway(6, .05 * fly, m * 2)), v[2] + (up ? sway(7, .06, m * 2) : sway(8, .12 * fly, m))], 1, up ? 100 : 130, up ? 8 : 12, up ? .05 : .02) }
+    goal('hair', [sway(9, .16), -.72, .7 + sway(13, .1)], 1, 60, 4.5, .1)
+    this.vy += ((P.y - this.y) * 120 - this.vy * 13) * min(.03, dt); this.y = max(.04, this.y + this.vy * min(.03, dt)); if (this.snap) { this.y = P.y; this.vy = 0 }
+    // 方向轉成骨頭旋轉：軀幹先轉，四肢再扣掉軀幹的旋轉
+    const q = this.q, yaw = Q().setFromAxisAngle(UP, this.yaw), T = Q().setFromUnitVectors(UP, d.torso), H = Q().setFromUnitVectors(UP, d.head)
+    q[0].copy(T).multiply(yaw); q[1].copy(T).slerp(H, .25).multiply(yaw); q[2].copy(H).multiply(Q().setFromAxisAngle(UP, (P.face ? this.yaw * .12 : this.yaw) + look))
+    for (const [name, l, r] of LIMB) for (const [i, k] of [[l, 'L'], [r, 'R']]) q[i].setFromUnitVectors(REST[i].clone().applyQuaternion(yaw), d[name + k]).multiply(yaw)
+    q[11].copy(H).multiply(Q().setFromUnitVectors(REST[11], d.hair))
+    BONES.forEach((b, i) => { this.bones[i].quaternion.copy(b.up < 0 ? q[0] : q[b.up].clone().invert().multiply(q[i])) })
+    this.bones[0].position.set(0, this.y, 0); this.snap = false
+  }
+  /** 坐著時臀部離水面的高度 */
+  get seat() { return this.y * this.tall }
+  at(i, out = V()) { return this.bones[i].getWorldPosition(out) }
+  dispose() { this.root.removeFromParent(); this.root.traverse(o => o.isMesh && o.material.dispose()) }
+}

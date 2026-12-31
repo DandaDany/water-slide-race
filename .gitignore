@@ -1,0 +1,7 @@
+node_modules
+.cert
+.claude
+.DS_Store
+# 示範影片和比較圖太大，不放進 repo
+/*.mp4
+/*.jpg

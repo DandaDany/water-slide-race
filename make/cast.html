@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><title>角色檢視</title><style>body{margin:0;background:#8cc8e8;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/vendor/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three'
+import { RoomEnvironment } from '/jsm/environments/RoomEnvironment.js'
+import { loadCast, Body, CAST } from '/body.js'
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); document.body.append(r.domElement); r.setSize(innerWidth, innerHeight); r.shadowMap.enabled = true; r.toneMapping = THREE.NeutralToneMapping
+const S = new THREE.Scene(); S.background = new THREE.Color('#9fd3ea'); S.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), .04).texture; S.environmentIntensity = .55
+const sun = new THREE.DirectionalLight('#fff0d8', 2.6); sun.position.set(-3, 6, -5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 5, bottom: -5 }); S.add(sun, new THREE.HemisphereLight('#dff1ff', '#8fb27a', .9))
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#d9e6d0', roughness: .9 })); floor.receiveShadow = true; S.add(floor)
+const cam = new THREE.PerspectiveCamera(28, innerWidth / innerHeight, .1, 60), cast = await loadCast(new URLSearchParams(location.search).get('bin') || undefined), all = CAST.filter(c => cast[c.id]).map(c => new Body(cast, c.id)); all.forEach(b => S.add(b.root))
+window.view = ({ pose = 'cheer', back = false, only, yaw = .25, cols = 5, dist = 9, high = 1.6, aim = .8, gap = 1.5, fov = 28 } = {}) => {
+  all.forEach((b, i) => { b.root.visible = !only || only.includes(b.id); const j = only ? only.indexOf(b.id) : i, n = only ? only.length : cols; b.root.position.set((j % n - (n - 1) / 2) * gap, 0, only ? 0 : Math.floor(i / cols) * -2.6); b.root.rotation.y = (back ? 0 : Math.PI) + yaw; b.snap = true; b.update(Array.isArray(pose) ? pose[j % pose.length] : pose, .016); for (let k = 0; k < 40; k++) b.update(Array.isArray(pose) ? pose[j % pose.length] : pose, .016) })
+  r.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.fov = fov; cam.updateProjectionMatrix(); cam.position.set(0, high, dist); cam.lookAt(0, aim, only ? 0 : -1); r.render(S, cam); return r.info.render.triangles
+}
+// 手機選角用的頭像
+window.shots = () => { const c = document.createElement('canvas'); c.width = 1280; c.height = 512; const g = c.getContext('2d'); r.setPixelRatio(1); r.setSize(256, 256); cam.aspect = 1; cam.fov = 24; cam.updateProjectionMatrix(); S.background = new THREE.Color('#bfe6f7'); floor.visible = false
+  CAST.forEach((k, i) => { all.forEach(b => b.root.visible = b.id === k.id); const b = all[i]; b.root.position.set(0, 0, 0); b.root.rotation.y = Math.PI + .3; b.snap = true; for (let j = 0; j < 30; j++) b.update('cheer', .016); cam.position.set(0, 1.54 * k.tall, 1.3); cam.lookAt(0, 1.505 * k.tall, 0); r.render(S, cam); g.drawImage(r.domElement, i % 5 * 256, (i / 5 | 0) * 256) }); cam.fov = 28; floor.visible = true; return c }
+view(); window.ready = true
+</script>
