@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#063b52">
-<meta name="description" content="手機就能玩的滑水道競速：傾斜閃躲、起跳騰空、換水道，三關定勝負。">
+<meta name="description" content="手機就能玩的滑水道競速：傾斜閃躲、翻手機換水道和起跳，三關定勝負。">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>滑水道競速</title>
 <link rel="icon" href="avatars.jpg"><link rel="stylesheet" href="pad.css">
@@ -14,61 +14,56 @@ canvas{position:fixed;inset:0;display:block;width:100vw;height:100vh;height:100d
 /* 選角 */
 #lobby{position:fixed;inset:0;z-index:5;background:linear-gradient(#063b52f2 30%,#063b52c0);height:auto}
 #lobby .go{flex:none}
-/* 比賽中的手把：疊在畫面上，中間留給畫面 */
-#race{position:fixed;inset:0;z-index:4;background:none;height:auto;pointer-events:none}
-#race>*,#mid>*{pointer-events:auto}
+/* 比賽中只有提示，沒有按鍵 */
+#race{position:fixed;inset:0;z-index:4;background:none;height:auto}
 #top,#stambar,#msg{display:none}
-#pad{position:absolute;inset:0;height:auto;background:none;border-radius:0;z-index:0;place-items:end center;padding-bottom:230px;font-weight:800;text-shadow:0 2px 6px #04384f}
-#mid{justify-content:flex-end;pointer-events:none;flex:1}
-#poses,#hops,#jump{position:relative;z-index:1}
-#poses{order:-1;align-self:flex-end;display:flex;gap:6px}#poses button{font-size:15px;padding:8px 13px;background:#0d5c7cd0}#poses button[aria-pressed=true]{background:#ffd23f}
-#jump{flex:none;height:74px;min-height:0;background:#ff6b4ae0;font-size:25px}
-.hop{height:84px;background:#0d5c7cd0}
-#race #alert{top:max(92px,calc(env(safe-area-inset-top) + 88px));padding:8px 12px}#race #alert .icon{font-size:40px}#race #alert b{font-size:18px}#race #alert .tip{font-size:14px}
+#pad{position:absolute;inset:0;height:auto;background:none;border-radius:0;z-index:0}
+#race #alert{top:max(92px,calc(env(safe-area-inset-top) + 88px));padding:8px 12px}#race #alert .icon{font-size:40px}#race #alert b{font-size:18px}
 /* 畫面上的數字 */
 .view{position:fixed;padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 12px max(14px,env(safe-area-inset-left));pointer-events:none;text-shadow:0 2px 6px #04384fc0;overflow:hidden;z-index:2}
 .view .rank{font-size:44px;font-weight:900;line-height:1}.view .rank small{font-size:.42em;opacity:.9}.view .who{display:none}
 .view .kmh{position:absolute;right:max(14px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));font-size:30px;font-weight:900;font-style:italic;line-height:1.1}
 .view .stam{position:absolute;right:max(14px,env(safe-area-inset-right));top:calc(max(12px,env(safe-area-inset-top)) + 38px);width:128px;height:11px;border-radius:1em;background:#04384fa0;box-shadow:0 0 0 2px #fffc;overflow:hidden}.view .stam i{display:block;height:100%;background:linear-gradient(90deg,#ff7a4a,#ffd23f 45%,#46e08a)}
-.view .stat{position:absolute;left:max(14px,env(safe-area-inset-left));top:calc(max(12px,env(safe-area-inset-top)) + 48px);font-weight:800;font-size:13px}
-.view .toast{position:absolute;left:0;right:0;top:27%;text-align:center;font-size:26px;font-weight:900;transition:opacity .2s}
+.view .toast{position:absolute;left:0;right:0;top:27%;text-align:center;font-size:38px;font-weight:900;transition:opacity .2s}
 .view .splat{position:absolute;inset:0;opacity:0;transition:opacity .5s;background:radial-gradient(circle at 30% 35%,var(--c) 0 12%,#0000 13%),radial-gradient(circle at 66% 28%,var(--c) 0 9%,#0000 10%),radial-gradient(circle at 52% 55%,var(--c) 0 16%,#0000 17%),radial-gradient(circle at 80% 62%,var(--c) 0 11%,#0000 12%)}
 #map{position:fixed;z-index:3;left:50%!important;top:calc(max(12px,env(safe-area-inset-top)) + 16px)!important;bottom:auto!important;width:32vw;height:6px;margin-left:-19vw;border-radius:5px;background:#04384f90;box-shadow:0 0 0 2px #fff9}#map .face{position:absolute;top:-9px;width:22px;margin:0 0 0 -11px;border:1px solid #fff;border-radius:50%}
-#count{position:fixed;inset:0 0 18%;z-index:3;display:grid;place-items:center;font-size:34vmin;font-weight:900;text-shadow:0 8px 30px #04384fb0;pointer-events:none}
+#count{position:fixed;inset:0 0 22%;z-index:3;display:grid;place-items:center;font-size:34vmin;font-weight:900;text-shadow:0 8px 30px #04384fb0;pointer-events:none}
 #intro{position:fixed;z-index:3;left:24px;right:24px;bottom:32%;text-shadow:0 3px 14px #04384fe0;pointer-events:none;font-weight:700}#intro b{display:block;font-size:min(15vw,20vh);line-height:1.05;font-weight:900}
 .panel{position:fixed;z-index:6;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));max-height:74dvh;overflow:auto;background:#053f58f0;border-radius:22px;padding:14px 16px;font-size:15px}.panel .go{width:100%;margin-top:10px;padding:13px}
 .panel h1{font-size:23px}.rows{list-style:none;margin:0;padding:0}.rows li{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid #ffffff25}.rows .face{width:32px;margin:0;border-radius:50%;flex:none}.rows b{flex:1}.rows em{font-style:normal;color:#ffd23f;font-weight:800}
 .lanes{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;text-align:center;font-size:12px}.lanes div{border-radius:9px;padding:5px 1px;color:#06283a;font-weight:700}.lanes small{display:block;font-weight:600;font-size:11px}.keys{font-size:12px;opacity:.85;margin-top:8px}
 @media (orientation:landscape){
   #race.on{display:flex}
-  #hops{display:flex;position:absolute;left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));justify-content:space-between}.hop{flex:none;width:23vw;max-width:190px;height:78px}
-  #mid{padding:0;margin:0 26vw}#jump{height:66px;font-size:22px}#poses{align-self:center}#pad{padding-bottom:150px}
-  #race #alert{left:24vw;right:24vw;top:52px}.panel{left:auto;width:min(480px,60vw);max-height:92dvh}#intro{bottom:14%}#attack{left:24vw!important;right:24vw!important}
+  #race #alert{left:24vw;right:24vw;top:52px}.panel{left:auto;width:min(480px,60vw);max-height:92dvh}#intro{bottom:40%}
 }
-@media (max-height:420px){#poses button{padding:5px 11px}.view .toast{top:32%}}
+@media (max-height:420px){.view .toast{top:32%}}
+/* 事件特寫：上下黑邊加標題 */
+#cine{position:fixed;inset:0;z-index:4;pointer-events:none;display:flex;flex-direction:column;align-items:center;padding-top:3vh;border:solid #04202e;border-width:7vh 0;animation:bars .3s}#cine span{font-size:min(18vw,14vh);line-height:1;animation:pop .45s cubic-bezier(.2,1.8,.5,1)}#cine b{font-size:min(11vw,13vh);font-weight:900;font-style:italic;line-height:1.1;text-shadow:0 4px 0 #ff6b4a,0 10px 26px #04202e;animation:pop .45s .08s cubic-bezier(.2,1.8,.5,1) backwards}#cine[hidden]{display:none}
+@media (orientation:landscape){#cine{align-items:flex-start;justify-content:flex-end;padding:0 0 2vh 4vw}}
+.cut #views,.cut #map,.cut #race{opacity:0}@keyframes pop{from{transform:translateX(-60vw) scale(.4)}}@keyframes bars{from{border-width:0}}
 </style>
 <body data-mode="solo">
 <canvas></canvas>
 <div id="views"></div><div id="map" hidden></div><div id="count"></div>
-<div id="intro" hidden><span id="introTop"></span><b id="introName"></b><span id="introText"></span></div>
+<div id="cine" hidden><span></span><b></b></div>
+<div id="intro" hidden><span id="introTop"></span><b id="introName"></b></div>
 <main id="lobby">
   <h1 id="title">選角色</h1><p id="wait" role="status" hidden></p>
   <div id="looks"></div>
   <h2>起始姿勢</h2><div id="starts"></div>
   <button class="go" id="ready" aria-pressed="false">開始玩</button>
-  <div class="row"><button id="flip" aria-pressed="false">左右相反</button><button id="test">試震動</button></div>
+  <div class="row"><button id="flip" aria-pressed="false">左右相反</button><button id="force"></button><button id="test">試震動</button></div>
   <h2>操作</h2><p id="how"></p>
-  <p>三關定勝負，最後一關是驚喜關，分數加倍。手機會問能不能使用動作感測，按允許就能用傾斜操控。</p>
-  <p id="info" style="font-size:14px"></p>
-  <p class="keys">用電腦玩：空白鍵開始和跳，← → 轉彎，A／D 按住瞄準、放開換水道，1 躺 2 坐 3 站，Z 丟道具。</p>
+  <p>手機問動作感測時按「允許」。翻了沒反應就把力道調輕，常誤觸就調重。</p>
+  <p class="keys">電腦：空白鍵開始和跳，← → 閃躲，A／D 換水道。</p>
 </main>
 <main id="race">
-  <div id="pad">手指在畫面上左右拖，就能轉彎</div>
+  <div id="pad"></div>
   <div id="top"><span id="place"></span><span id="lane"></span><span id="speed"></span></div><div id="stambar"><i id="stam"></i></div><p id="msg"></p>
-  <div id="mid"><div id="poses"></div><button id="jump"><span id="jumpText">跳！</span><span id="ring"></span></button></div>
-  <div id="hops"><button class="hop" id="hopL">◀ 換道<small>按住瞄準，放開跳</small></button><button class="hop" id="hopR">換道 ▶<small>按住瞄準，放開跳</small></button></div>
-  <div id="alert" hidden><span class="icon"></span><span><b></b><span class="tip"></span></span><em></em></div>
-  <div id="attack" hidden><b id="attackText"></b><div id="targets"></div><button id="keep">留著擋別人的攻擊</button></div>
+  <div id="goL" class="go-side" aria-hidden="true">‹</div><div id="goR" class="go-side" aria-hidden="true">›</div>
+  <div id="cue" role="status" hidden><span id="ring"></span><span id="cueText"></span></div>
+  <div id="teach" hidden><div class="tilt"><i></i><b></b><span>閃躲</span></div><div class="side"><i></i><b></b><span>換水道</span></div><div class="up"><i></i><b></b><span>跳</span></div></div>
+  <div id="alert" hidden><span class="icon"></span><b></b><em></em></div>
 </main>
 <section id="score" class="panel" hidden><h1 id="scoreTitle"></h1><ul id="scoreRows" class="rows"></ul><h2>每條水道的真正長度和流速</h2><div id="lanes" class="lanes"></div><p id="lies" class="keys"></p><button class="go" data-go>繼續</button><p id="next" class="keys"></p></section>
 <section id="final" class="panel" hidden><h1 id="finalTitle"></h1><ul id="finalRows" class="rows"></ul><h2>特別獎</h2><ul id="awards" class="rows"></ul><button class="go" data-go>再來一場</button><button style="width:100%;margin-top:8px;text-align:center" onclick="location.reload()">換角色</button></section>

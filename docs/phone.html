@@ -21,24 +21,20 @@
   <h2>起始姿勢</h2>
   <div id="starts"></div>
   <button class="go" id="ready" aria-pressed="false">準備好了</button>
-  <div class="row"><button id="flip" aria-pressed="false">左右相反</button><button id="test">試震動</button></div>
+  <div class="row"><button id="flip" aria-pressed="false">左右相反</button><button id="force"></button><button id="test">試震動</button></div>
   <h2>操作</h2>
   <p id="how"></p>
-  <p id="info" style="font-size:14px"></p>
 </main>
 
 <main id="race">
   <div id="top"><span id="place"></span><span id="lane"></span><span id="speed"></span></div>
   <div class="bar" id="stambar"><i id="stam"></i></div>
   <p id="msg" role="status"></p>
-  <div id="mid">
-    <button id="jump"><span id="jumpText">跳！</span><span id="ring"></span></button>
-    <div id="pad">在這裡左右滑動轉彎</div>
-    <div id="poses"></div>
-  </div>
-  <div id="hops"><button class="hop" id="hopL">◀ 換道<small>按住瞄準，放開跳</small></button><button class="hop" id="hopR">換道 ▶<small>按住瞄準，放開跳</small></button></div>
-  <div id="alert" hidden><span class="icon"></span><span><b></b><span class="tip"></span></span><em></em></div>
-  <div id="attack" hidden><b id="attackText"></b><div id="targets"></div><button id="keep">留著擋別人的攻擊</button></div>
+  <div id="pad">眼睛看大螢幕，手機用翻的</div>
+  <div id="goL" class="go-side" aria-hidden="true">‹</div><div id="goR" class="go-side" aria-hidden="true">›</div>
+  <div id="cue" role="status" hidden><span id="ring"></span><span id="cueText"></span></div>
+  <div id="teach" hidden><div class="tilt"><i></i><b></b><span>閃躲</span></div><div class="side"><i></i><b></b><span>換水道</span></div><div class="up"><i></i><b></b><span>跳</span></div></div>
+  <div id="alert" hidden><span class="icon"></span><b></b><em></em></div>
 </main>
 <div id="flash"></div>
 <label id="haptic" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
