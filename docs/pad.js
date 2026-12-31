@@ -6,7 +6,7 @@ const SOLO = document.body.dataset.mode === 'solo', $ = id => document.getElemen
 const store = (k, v) => { try { return v === undefined ? sessionStorage.getItem(k) : sessionStorage.setItem(k, v) } catch { return null } }
 const id = store('id') || Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('')
 store('id', id)
-const input = { id, name: '', look: store('look') || CAST[Math.random() * CAST.length | 0].id, steer: 0, jump: 0, hop: 0, dir: 1, shake: 0, pose: 'auto', start: 'steady', ready: false }
+const input = { id, name: '', look: store('look') || CAST[Math.random() * CAST.length | 0].id, steer: 0, jump: 0, hop: 0, dir: 1, shake: 0, pose: 'auto', start: 'steady', ready: false, pov: store('pov') === '1' }
 let motion = false, roll = 0, zero = 0, flip = 1, events = -1, phase = '', me = null, alerted = '', kicked = 0, lastShake = 0, tick = 0, force = store('force') || '中'
 if (!SOLO) $('name').value = store('name') || ''
 
@@ -32,7 +32,7 @@ for (const [k, v] of Object.entries(STARTS)) button($('starts'), 'start', k, v.n
 function paint() {
   const look = phase === 'lobby' && me?.look || input.look
   for (const [box, v] of [['looks', look], ['starts', input.start]]) for (const b of $(box).children) b.setAttribute('aria-pressed', b.dataset.key === v)
-  put($('force'), `翻轉力道：${force}`); $('ready').setAttribute('aria-pressed', input.ready); if (!SOLO) put($('ready'), input.ready ? '等其他人…（再按取消）' : phase === 'final' ? '再來一場' : '準備好了')
+  put($('force'), `翻轉力道：${force}`); put($('pov'), `視角：${input.pov ? '第一人稱' : '身後'}`); $('ready').setAttribute('aria-pressed', input.ready); if (!SOLO) put($('ready'), input.ready ? '等其他人…（再按取消）' : phase === 'final' ? '再來一場' : '準備好了')
 }
 
 // ───────── 操作 ─────────
@@ -63,6 +63,7 @@ $('pad').addEventListener('pointermove', e => { if (!from) return; const x = e.c
 for (const n of ['pointerup', 'pointercancel']) $('pad').addEventListener(n, e => { if (!from) return; const x = e.clientX - from.x, y = e.clientY - from.y, quick = n === 'pointerup' && performance.now() - from.t < 260; if (dragging) input.steer = 0; from = null; dragging = false; if (!quick) return; if (-y > 40 && -y > abs(x)) act('up'); else if (abs(x) > 45 && abs(x) > abs(y)) act(x < 0 ? 'left' : 'right') })
 $('ready').onclick = async () => { if (SOLO) await unlock(); input.ready = !input.ready; buzz('tick'); paint() }
 for (const b of document.querySelectorAll('[data-go]')) b.onclick = () => { input.ready = true }
+$('pov').onclick = () => { input.pov = !input.pov; store('pov', input.pov ? '1' : '0'); buzz('tick'); paint() }
 $('flip').onclick = () => { flip = -flip; $('flip').setAttribute('aria-pressed', flip < 0) }
 $('test').onclick = () => buzz('jet')
 $('force').onclick = () => { const k = Object.keys(FORCE); force = k[(k.indexOf(force) + 1) % 3]; store('force', force); paint() }

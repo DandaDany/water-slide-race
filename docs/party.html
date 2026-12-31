@@ -13,7 +13,7 @@ canvas{position:fixed;inset:0;display:block;width:100vw;height:100vh}
 .views2 .view{padding-top:6vh}
 .view .rank{font-size:calc(var(--f)*1.75);font-weight:900;line-height:1}.view .rank small{font-size:.42em;font-weight:700;opacity:.9}
 .view .who{display:inline-flex;align-items:center;gap:.4em;font-weight:800;margin-top:.4em;padding:.1em .8em .1em .15em;border-radius:2em;background:#fffffff0;color:var(--ink);text-shadow:none;font-size:calc(var(--f)*.52)}.view .who .face{font-size:1.9em;border:0}
-.view .kmh{position:absolute;right:1.4vw;bottom:1.6vh;font-size:calc(var(--f)*1.35);font-weight:900;font-style:italic;line-height:1}.view .kmh small{font-size:.4em}
+.view .kmh::after{content:' km/h';font-size:.5em}.view .kmh{position:absolute;right:1.4vw;bottom:1.6vh;font-size:calc(var(--f)*1.35);font-weight:900;font-style:italic;line-height:1}.view .kmh small{font-size:.4em}
 .view .stam{position:absolute;left:1.4vw;bottom:2vh;width:min(38%,300px);height:calc(var(--f)*.4);border-radius:1em;background:#04384fa0;box-shadow:0 0 0 2px #fffc;overflow:hidden}.view .stam i{display:block;height:100%;border-radius:1em;background:linear-gradient(90deg,#ff7a4a,#ffd23f 45%,#46e08a)}
 .view .toast{position:absolute;left:0;right:0;top:24%;text-align:center;font-size:var(--f);font-weight:900;transition:opacity .2s,transform .2s}
 .view .splat{position:absolute;inset:0;opacity:0;transition:opacity .5s;background:radial-gradient(circle at 30% 35%,var(--c) 0 12%,#0000 13%),radial-gradient(circle at 66% 28%,var(--c) 0 9%,#0000 10%),radial-gradient(circle at 52% 60%,var(--c) 0 16%,#0000 17%),radial-gradient(circle at 80% 66%,var(--c) 0 11%,#0000 12%),radial-gradient(circle at 18% 72%,var(--c) 0 10%,#0000 11%)}

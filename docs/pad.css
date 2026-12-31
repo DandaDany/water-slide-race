@@ -16,7 +16,7 @@ button[aria-pressed=true]{background:#ffd23f;color:#063b52}
 #looks button{padding:3px 0 5px;text-align:center;font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden}
 .face{display:block;aspect-ratio:1;border-radius:14px;background:#bfe6f7 url(avatars.jpg) 0 0/500% 200%;margin:0 3px 3px}
 #starts{display:grid;gap:6px}
-.row{display:flex;gap:8px}.row button{flex:1;font-size:14px;text-align:center}
+.row{display:flex;flex-wrap:wrap;gap:8px}.row button{flex:1 1 40%;font-size:14px;text-align:center}
 
 #race{touch-action:none;gap:8px;background:linear-gradient(#063b52 30%,var(--lane) 190%);position:relative;overflow:hidden}
 #top{display:flex;align-items:baseline;gap:10px;font-weight:800}#place{font-size:34px;line-height:1}#speed{margin-left:auto;font-size:18px}

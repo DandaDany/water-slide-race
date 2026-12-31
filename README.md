@@ -23,13 +23,14 @@ npm start
 - **閃躲**：慢慢傾斜手機，或手指慢慢左右拖。只在水道裡移動，不會換水道。
 - **跳**：手機往上翻一下，或手指往上滑。
 - **換水道**：手機大力往左右翻一下，或手指快速左右滑。畫面出現綠色箭頭時跳得過去。
+- **視角**：大廳可選「身後」或「第一人稱」。
 - **姿勢**：自動。一秒沒動作會躺平加速，一操作就起身。
 - **電腦**：空白鍵開始和跳，← → 閃躲，A／D 換水道。
 
 ## 檔案
 
 - `docs/`：整個遊戲，GitHub Pages 直接發布這個資料夾。`index.html` 是單人版，`party.html` 是大螢幕，`phone.html` 是手把。
-- `docs/game.js` 規則、`tracks.js` 賽道、`world.js` 場景、`show.js` 動畫與水花、`body.js` 角色動作、`pad.js` 手機操作。
+- `docs/game.js` 規則、`tracks.js` 賽道、`world.js` 場景與水道、`land.js` 地形與植物、`show.js` 動畫與水花、`body.js` 角色動作、`pad.js` 手機操作。
 - `make/`：產生角色模型的程式。改完執行 `node make/cast.mjs`。
 - `npm test` 跑規則測試；`node sim.js` 看各種打法的勝率。
 

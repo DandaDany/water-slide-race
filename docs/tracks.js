@@ -68,18 +68,18 @@ const FLOWS = {
 
 // ───────── 四個世界，加上每次都不同的驚喜關 ─────────
 export const WORLDS = {
-  candy: { name: '糖果樂園', type: '亮面 U 型水道', flows: ['sweep', 'camel', 'moguls', 'sweep'], splits: [
-    { name: '彩虹大迴圈', D: 118, H: 24, lanes: ['helix', 'loop', 'hills', 'loop2', 'snake'] },
+  candy: { name: '熱帶海島', type: '玻璃纖維水道', flows: ['sweep', 'camel', 'moguls', 'sweep'], splits: [
+    { name: '叢林大迴圈', D: 118, H: 24, lanes: ['helix', 'loop', 'hills', 'loop2', 'snake'] },
     { name: '開瓶器大道', D: 126, H: 20, lanes: ['snake', 'cork', 'hills', 'loop', 'helix'] },
-    { name: '糖霜跳台', D: 122, H: 30, lanes: ['helix', 'air', 'steps', 'loop', 'snake'] } ] },
+    { name: '棕櫚跳台', D: 122, H: 30, lanes: ['helix', 'air', 'steps', 'loop', 'snake'] } ] },
   sunset: { name: '夕陽海灣', type: '木造水槽', flows: ['dive', 'hairpin', 'surge', 'sweep'], splits: [
     { name: '落日斷崖', D: 96, H: 46, lanes: ['helix', 'cliff', 'trap', 'steps', 'snake'] },
     { name: '斷橋飛越', D: 124, H: 24, lanes: ['snake', 'air', 'hills', 'climb', 'helix'] },
     { name: '逆流燈塔', D: 118, H: 34, lanes: ['helix', 'climb', 'cliff', 'air', 'snake'] } ] },
-  sky: { name: '雲上天空', type: '金邊玻璃半管', flows: ['camel', 'surge', 'sweep', 'dive'], splits: [
+  sky: { name: '雪山之巔', type: '結霜半管', flows: ['camel', 'surge', 'sweep', 'dive'], splits: [
     { name: '雙子迴圈', D: 134, H: 26, lanes: ['snake', 'loop2', 'steps', 'loop', 'helix'] },
-    { name: '天空墜落', D: 104, H: 62, lanes: ['helix', 'trap', 'cliff', 'climb', 'snake'] },
-    { name: '雲端飛越', D: 128, H: 28, lanes: ['helix', 'cork', 'air', 'loop', 'snake'] } ] },
+    { name: '冰壁墜落', D: 104, H: 62, lanes: ['helix', 'trap', 'cliff', 'climb', 'snake'] },
+    { name: '雪峰飛越', D: 128, H: 28, lanes: ['helix', 'cork', 'air', 'loop', 'snake'] } ] },
   ocean: { name: '海底世界', type: '透明圓管', flows: ['hairpin', 'moguls', 'dive', 'camel'], splits: [
     { name: '深海活門', D: 98, H: 50, lanes: ['helix', 'trap', 'cliff', 'climb', 'snake'] },
     { name: '鯨魚開瓶器', D: 128, H: 22, lanes: ['helix', 'cork', 'air', 'loop2', 'snake'] },

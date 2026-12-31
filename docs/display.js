@@ -1,6 +1,6 @@
 // 遊戲畫面：流程、鏡頭、分割畫面、分數。大螢幕（party.html）和手機單人版（index.html）共用。規則在 game.js，場景在 world.js，會動的東西在 show.js
 import * as THREE from 'three'
-import { makeWorld, V, C, G, U, part, merge, propMat, LOOKS } from './world.js'
+import { makeWorld, V, C, G, U, part, merge, propMat } from './world.js'
 import { loadCast, Body, CAST } from './body.js'
 import { RiderView, Items, Happening, Drops, Aim, Kicks, shape } from './show.js'
 import * as game from './game.js'
@@ -16,7 +16,7 @@ const renderer = new THREE.WebGLRenderer({ canvas: document.querySelector('canva
 const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })
 const post = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { map: { value: target.texture }, box: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 1, 1)) }, fx: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, n: { value: 1 }, aa: { value: 0 }, t: U.t, tint: { value: C('#fff') } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
   fragmentShader: `varying vec2 u;uniform sampler2D map;uniform vec4 box[4],fx[4];uniform int n;uniform float t,aa;uniform vec3 tint;float lum(vec2 p){float l=dot(textureLod(map,p,0.).rgb,vec3(.3,.59,.11));return l/(1.+l);}float h(float x){return fract(sin(x*127.1)*43758.5453);}
-  vec3 tone(vec3 c){const float s=.8-.04,d=.15;float x=min(c.r,min(c.g,c.b)),o=x<.08?x-6.25*x*x:.04;c-=o;float p=max(c.r,max(c.g,c.b));if(p<s)return c;float k=1.-s,q=1.-k*k/(p+k-s);c*=q/p;float g=1.-1./(d*(p-q)+1.);return mix(c,vec3(q),g);}
+  vec3 tone(vec3 c){const float s=.7-.04,d=.12;float x=min(c.r,min(c.g,c.b)),o=x<.08?x-6.25*x*x:.04;c-=o;float p=max(c.r,max(c.g,c.b));if(p<s)return c;float k=1.-s,q=1.-k*k/(p+k-s);c*=q/p;float g=1.-1./(d*(p-q)+1.);return mix(c,vec3(q),g);}
   void main(){vec4 b=vec4(0.,0.,1.,1.),f=vec4(0.);for(int i=0;i<n;i++){vec4 q=box[i];if(u.x>=q.x&&u.x<q.x+q.z&&u.y>=q.y&&u.y<q.y+q.w){b=q;f=fx[i];}}vec2 l=(u-b.xy)/b.zw,c=vec2(.5,.56);if(f.z>0.){l+=vec2(sin(l.y*9.+t*7.),cos(l.x*8.+t*6.))*.012*f.z;l=clamp(l,.002,.998);}
     float bead=0.;if(f.w>.02){vec2 px=vec2(textureSize(map,0))*b.zw;float ce=min(px.x,px.y)*.15;for(int k=0;k<2;k++){vec2 g=l*px/ce*(1.+float(k)*.8)+float(k)*3.7,id=floor(g),q=fract(g)-.5;float z=h(id.x*7.3+id.y*31.7+float(k)*3.),y=.1+.22*h(z*3.1);vec2 o=q-(vec2(h(z*9.),h(z*17.))-.5)*.5;float m=smoothstep(y,y*.55,length(o*vec2(1.,.8)))*step(h(z*5.3),f.w*.32);l-=o*m*1.7*ce/px;bead+=m*max(0.,dot(o/y,vec2(-.5,.7)))*.35;}l=clamp(l,.002,.998);} // 鏡頭上的水珠
     vec2 d=l-c;float r=length(d*vec2(1.,.8));vec3 col=vec3(0.);float w=smoothstep(.16,.75,r)*f.x;vec2 e=1./vec2(textureSize(map,0)),j=vec2(0.);
@@ -25,7 +25,7 @@ const post = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uni
     for(int i=0;i<7;i++){vec2 q=clamp(l-d*w*float(i)/6.+j*(float(i)/6.-.5),.003,.997);col+=min(textureLod(map,b.xy+q*b.zw,0.).rgb,vec3(3.));}col/=7.;col+=bead;
     vec2 g=b.xy+clamp(l,.02,.98)*b.zw;vec3 bl=textureLod(map,g,3.).rgb*.45+textureLod(map,g,4.5).rgb*.55;col+=max(vec3(0.),min(bl,vec3(1.8))-.72)*.45;
     float a=atan(d.y,d.x)*22.,id=floor(a),z=h(id),ln=smoothstep(.5,.0,abs(fract(a)-.5)*(1.2+z*3.))*step(.62,z)*smoothstep(.34,.72,r+.08*sin(t*31.+z*40.))*f.y;col=mix(col,vec3(1.),ln*.42);
-    col=tone(col*tint*1.04);float gy=dot(col,vec3(.3,.59,.11));col=mix(vec3(gy),col,1.1);col=mix(col,col*col*(3.-2.*col),.28);col*=1.-smoothstep(.45,1.05,r)*.24;gl_FragColor=vec4(col,1.);\n#include <colorspace_fragment>\n}` })
+    col=tone(col*tint*.98);float gy=dot(col,vec3(.3,.59,.11));col=mix(vec3(gy),col,1.04);col=mix(col,col*col*(3.-2.*col),.2);col*=1.-smoothstep(.3,1.,r)*.34;gl_FragColor=vec4(col,1.);\n#include <colorspace_fragment>\n}` })
 const flat = new THREE.Scene(), flatCam = new THREE.Camera(); { const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post); q.frustumCulled = false; flat.add(q) }
 
 // ───────── 狀態 ─────────
@@ -39,7 +39,7 @@ function receive(m) {
   if (!known && (players.size >= MAX || !open)) return
   const used = new Set([...players.values()].filter(p => p.id !== m.id).map(p => p.look)), free = l => !used.has(l) && CAST.some(c => c.id === l)
   const look = open ? [m.look, known?.look, ...CAST.map(c => c.id)].find(l => l && free(l)) : known.look
-  players.set(m.id, { ...m, look, start: STARTS[m.start] ? m.start : 'steady', pose: m.pose === 'auto' || POSES[m.pose] ? m.pose : 'sit', seen: performance.now() })
+  players.set(m.id, { ...m, look, start: STARTS[m.start] ? m.start : 'steady', pov: !!m.pov, pose: m.pose === 'auto' || POSES[m.pose] ? m.pose : 'sit', seen: performance.now() })
 }
 const allReady = () => players.size && [...players.values()].every(p => p.ready)
 function unready() { for (const p of players.values()) p.ready = false }
@@ -50,6 +50,8 @@ function load(id, seed) {
   W = game.makeStage(id, seed, deck.splice(0, 2)); cine = null; const cuts = W.events.filter(e => e.a).flatMap(e => W.T.lanes.map((_, k) => ({ k, a: e.a, b: e.b, e }))) // 事件會落在哪條水道要等真人到了才知道，五條都先切好
   world = makeWorld(W.T, renderer, cuts); drops = new Drops(world.scene, SOLO ? 2200 : 4200); items = new Items(W, world.scene); kicks = new Kicks(W, world.scene)
   stageShow = e => { const h = new Happening(world, W, e, drops), i = cuts.findIndex(c => c.e === e && c.k === e.k); h.k = e.k; if (i >= 0) h.onBreak = () => { play('boom'); for (const m of world.broken[i]) { m.userData.gone = true; m.visible = false } }; return h }; shows = W.events.map(stageShow)
+  // 太陽的影子：跟著玩家的清晰影子；三、四人分割時只留整座山的那張
+  { const s = world.sun.shadow, w = SOLO ? 19 : 24; s.mapSize.setScalar(SOLO ? 1536 : 2048); s.bias = -.0004; s.normalBias = .04; Object.assign(s.camera, { left: -w, right: w, top: w, bottom: -w, near: 1, far: 420 }); s.camera.updateProjectionMatrix(); renderer.shadowMap.enabled = world.sun.castShadow = true }
   post.uniforms.tint.value.setRGB(...world.L.tint); U.wake.value.forEach(w => w.set(-9, 0, 0, 0))
 }
 function startRace() {
@@ -63,9 +65,11 @@ function startStage() {
   const line = [...people].sort((a, b) => a.points - b.points || random() - .5), S = Object.keys(STARTS)
   W.riders = line.map((p, i) => game.makeRider(p.id, p.name, p.bot ? S[floor(random() * 3)] : players.get(p.id)?.start, i, { look: p.look, bot: p.bot, skill: p.skill }))
   riderViews = W.riders.map(r => new RiderView(cast, world.scene, r, drops)); order = W.riders
-  const humans = W.riders.filter(r => !r.bot); views = humans.map(r => ({ r, rv: riderViews.find(v => v.r === r), cam: new THREE.PerspectiveCamera(70, 1, .1, 1900), off: null, up: V(0, 1, 0), look: null, shake: 0, wet: 0, seen: 0, toast: 0, aim: new Aim(world.scene) }))
+  const humans = W.riders.filter(r => !r.bot); views = humans.map(r => ({ r, rv: riderViews.find(v => v.r === r), cam: new THREE.PerspectiveCamera(70, 1, .15, 5200), off: null, up: V(0, 1, 0), look: null, shake: 0, wet: 0, seen: 0, toast: 0, aim: new Aim(world.scene) }))
   const T = W.T, L = world.L, x2 = stages[stage] === 'surprise'; $('introTop').textContent = `${stage + 1}／${game.STAGES}${x2 ? '　分數加倍' : ''}`; $('introName').textContent = T.name
-  const two = views.length <= 2 && !SOLO; renderer.shadowMap.enabled = two; world.sun.castShadow = two; if (two) { const s = world.sun.shadow; s.mapSize.set(2048, 2048); s.bias = -.0006; s.normalBias = .05; Object.assign(s.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 160 }); s.camera.updateProjectionMatrix() }
+  if (views[0]) { // 趁載入時先畫一次起點，倒數才不會因為編譯材質而頓住
+    for (const v of riderViews) v.update(W, 0, 0); chase(views[0], 0); world.range(0, 250); items.range(0); renderer.setRenderTarget(target); renderer.render(world.scene, views[0].cam); renderer.setRenderTarget(null); views[0].off = views[0].look = null
+  }
   go('intro'); endAt = Infinity; show('intro')
 }
 function finishStage() {
@@ -82,10 +86,10 @@ function finale() {
   $('finalRows').replaceChildren(...top.map((p, i) => { const li = el('li', ''); li.append(`${i + 1}`, face(p.look), el('b', '', null, p.name), el('em', '', null, `${p.points} 分`)); return li }))
   $('awards').replaceChildren(...game.awards(people).slice(0, 5).map(a => { const li = el('li', ''), p = people.find(q => q.id === a.id); li.append(face(p.look), el('b', '', null, `${a.name}・${p.name}`), el('span', '', null, `${a.why}（${a.value}）`)); return li }))
   // 頒獎台
-  const S = new THREE.Scene(), L = LOOKS.candy; S.environment = world.scene.environment; S.environmentIntensity = .7; S.background = C(L.mid); S.fog = new THREE.Fog(L.low, 12, 40); const sun = new THREE.DirectionalLight(L.sun[0], 2.8); sun.position.set(-4, 8, 7); S.add(sun, new THREE.HemisphereLight('#d6eeff', '#ffe0ea', .9)); const m = propMat(), box = []
-  top.slice(0, 3).forEach((p, i) => { const x = [0, -2.1, 2.1][i], h = [1.7, 1.1, .7][i]; box.push(part(G.tube(1, .95, h, 40), ['#ffd23f', '#dfe8f0', '#f0a35c'][i], 0, { p: [x, h / 2, 0] }), part(G.ring(.97, .09, 8, 44), '#ffffff', 5, { p: [x, h, 0], r: [PI / 2, 0, 0] })) }); box.push(part(G.tube(9, 9, .3, 60), '#ffe9f1', 5, { p: [0, -.15, 0] })); for (let i = 0; i < 40; i++) { const a = i / 40 * PI * 2; box.push(part(G.ball(12, 9), ['#ff6f9f', '#ffd23f', '#4fc8ff', '#7be08a'][i % 4], 0, { p: [cos(a) * 9, .1, sin(a) * 9], s: .5 })) } S.add(new THREE.Mesh(merge(box), m))
-  podium = { S, bodies: top.map((p, i) => { const b = new Body(cast, p.look); b.root.position.set(...(i < 3 ? [[0, 1.7, 0], [-2.1, 1.1, 0], [2.1, .7, 0]][i] : [(i - 4) * 1.9, 0, -2.6])); b.root.rotation.y = PI; S.add(b.root); b.phase = random() * 6; return b }), cam: new THREE.PerspectiveCamera(36, 1, .1, 200), drops: new Drops(S, 900) }
-  for (const v of riderViews) v.dispose(); riderViews = []; unready(); go('final'); show('final'); play('win'); renderer.shadowMap.enabled = false; prepare()
+  const S = new THREE.Scene(), L = world.L; S.environment = world.scene.environment; S.environmentIntensity = .7; { const sky = world.dome.clone(); sky.position.set(0, 0, 0); S.add(sky) } const sun = new THREE.DirectionalLight(L.sun[0], 3.4), m = propMat(), box = []; sun.position.set(-7, 9, 8); sun.castShadow = true; sun.shadow.mapSize.setScalar(1536); sun.shadow.normalBias = .03; Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 8, bottom: -6, far: 40 }); S.add(sun, new THREE.HemisphereLight(L.hemi[0], '#8a7a66', .8))
+  top.slice(0, 3).forEach((p, i) => { const x = [0, -2.1, 2.1][i], h = [1.7, 1.1, .7][i]; box.push(part(G.tube(1, .95, h, 48), '#e4ded2', 0, { p: [x, h / 2, 0] }), part(G.ring(.98, .07, 10, 60), ['#e8b64a', '#c9d1d8', '#b8794a'][i], 4, { p: [x, h, 0], r: [PI / 2, 0, 0] })) }); for (let i = -30; i < 31; i++) box.push(part(G.box(.6, .22, 13), ['#8f7355', '#9c8062', '#85694c'][(i + 30) % 3], 3, { p: [i * .63, -.11, -1] })); { const deck = new THREE.Mesh(merge(box), m); deck.castShadow = deck.receiveShadow = true; S.add(deck) }
+  podium = { S, bodies: top.map((p, i) => { const b = new Body(cast, p.look); b.root.position.set(...(i < 3 ? [[0, 1.7, 0], [-2.1, 1.1, 0], [2.1, .7, 0]][i] : [(i - 4) * 1.9, 0, -2.6])); b.root.rotation.y = PI; S.add(b.root); b.phase = random() * 6; return b }), cam: new THREE.PerspectiveCamera(36, 1, .3, 5200), drops: new Drops(S, 900) }
+  for (const v of riderViews) v.dispose(); riderViews = []; unready(); go('final'); show('final'); play('win'); prepare()
 }
 /** 大廳時先把下一場的第一關建好，開始時才不會等 */
 function prepare() { deck = ['octopus', ...Object.keys(EVENTS).filter(k => k !== 'octopus').sort(() => random() - .5)]; stages = game.plan(random, last); last = stages.slice(0, 2) }
@@ -99,12 +103,13 @@ function buildHud() {
 }
 function hud(v) {
   const r = v.r, h = v.hud, t = W.t, rank = order.indexOf(r) + 1 || 1, put = (e, s) => { if (e.textContent !== s) e.textContent = s }; if (h.last !== rank) { h.last = rank; h.rank.replaceChildren(`${rank}`, el('small', '', null, ` /${W.riders.length}`)) }
-  put(h.kmh, `${round(r.v * 3.6 * SPEED)} km/h`); h.bar.style.width = r.stam + '%'
+  put(h.kmh, `${round(r.v * 3.6 * SPEED)}`); h.bar.style.width = r.stam + '%'
   if (r.events !== v.seen) { v.seen = r.events; if (SHOUT[r.buzz]) { put(h.toast, SHOUT[r.buzz]); v.toast = t + .8 } if (r.buzz === 'hit' || r.buzz === 'boom') v.shake = 1; if (r.buzz !== 'warn') play(r.buzz) }
   if (r.time) { put(h.toast, `第 ${rank} 名！${(r.time / SPEED).toFixed(2)} 秒`); v.toast = 1e9 } h.toast.style.opacity = v.toast > t ? 1 : 0; h.splat.style.opacity = r.splat?.to > t ? .9 : 0; if (r.splat) h.splat.style.setProperty('--c', { bomb: '#5fd0ff', soap: '#ffc3e6', ink: '#241a3c' }[r.splat.type])
 }
 
 // ───────── 鏡頭 ─────────
+const EYE = V()
 function chase(v, dt) {
   if (v.r.land && v.r.land !== v.land) { v.land = v.r.land; const k = (v.r.slam || 5) / 10; v.shake = max(v.shake, min(1.2, k * .7)); v.wet = min(1, max(v.wet, k)); if (k > .45) play('splash') } // 落水：鏡頭震一下、濺上水珠
   const r = v.r, S = v.rv.S || game.spot(W, r), T = W.T, P = S.p, tall = v.cam.aspect < 1 ? 1.32 : 1.12, leg = r.carry?.kind === 'leg' && game.legOf(W, r.carry.e), free = r.hop || r.carry || r.sea || r.u < 9, wide = r.k === BOWL ? 1.25 : 1, surf = r.surf > W.t ? 1 : 0; let eye, look, up
@@ -115,9 +120,12 @@ function chase(v, dt) {
   // 直立的手機畫面很窄：左右最多偏一點點，人才不會跑到邊邊
   if (tall > 1 && !r.time) { const me = unit(sub(add(P, S.n, .9), eye)), to = unit(sub(look, eye)), side = unit(cross(to, up)), dx = me[0] * side[0] + me[1] * side[1] + me[2] * side[2]; if (abs(dx) > .1) look = add(eye, add(to, side, dx - .1 * Math.sign(dx)), 12) }
   if (r.time) { const a = r.after * .5; eye = add(add(P, [cos(a), 0, sin(a)], 7), [0, 1, 0], 3); look = add(P, [0, 1, 0], .8); up = [0, 1, 0] }
-  const off = sub(eye, P), to = sub(look, P); v.off ??= off; v.look ??= to; const k = 1 - exp(-dt * (free ? 7 : 15)); v.off = mix(v.off, off, k); v.look = mix(v.look, to, k); v.up.lerp(V(...up), 1 - exp(-dt * 13)).normalize(); v.shake *= exp(-dt * 6); v.wet *= exp(-dt * 2); if (v.wet < .05) v.wet = 0
-  const q = add(P, v.off), fast = clamp((r.v - 24) / 26, 0, 1), j = v.shake * .22 + fast * .008, t = W.t; v.cam.position.set(q[0] + sin(t * 71) * j, q[1] + sin(t * 83 + 1) * j, q[2] + sin(t * 67 + 2) * j); v.cam.up.copy(v.up); v.cam.lookAt(...add(P, v.look)); v.cam.rotateZ(-(r.steer || 0) * .045); const fov = r.k === BOWL ? 64 : 64 + min(18, max(0, r.v - 10) * .5); v.cam.fov += ((r.time ? 55 : fov) - v.cam.fov) * min(1, dt * 4)
-  return [r.time ? 0 : fast * .05, r.time ? 0 : clamp((r.v - 36) / 30, 0, .5), r.dizzy > t || r.stun > t ? 1 : 0, v.wet]
+  // 第一人稱：鏡頭裝在頭上，看得到自己的腿；飛走、被抓走和衝線時退回身後看
+  const own = players.get(r.id)?.pov && !leg && !r.sea && !r.time && r.carry?.kind !== 'ufo', head = own && v.rv.body.at(2, EYE); v.rv.own = own; if (v.own !== own) { v.own = own; v.off = v.look = null }
+  if (own) { eye = add(add(head.toArray(), S.f, .2), S.n, .1); look = add(add(P, S.f, 7), S.n, -1.1 + (r.air ? -.5 : 0)); if (!free && r.k !== BOWL) { const B = frame(T, r.k, r.u + 13); look = mix(look, add(add(B.p, B.r, r.x * .7), B.n, .6), .33) } up = r.k === BOWL ? unit(mix(S.n, [0, 1, 0], .3)) : S.n }
+  const off = sub(eye, P), to = sub(look, P); v.off ??= off; v.look ??= to; const k = 1 - exp(-dt * (own ? 24 : free ? 7 : 15)); v.off = mix(v.off, off, k); v.look = mix(v.look, to, k); v.up.lerp(V(...up), 1 - exp(-dt * 13)).normalize(); v.shake *= exp(-dt * 6); v.wet *= exp(-dt * 2); if (v.wet < .05) v.wet = 0
+  const q = add(P, v.off), fast = clamp((r.v - 24) / 26, 0, 1), j = v.shake * .22 + fast * .008, t = W.t; v.cam.position.set(q[0] + sin(t * 71) * j, q[1] + sin(t * 83 + 1) * j, q[2] + sin(t * 67 + 2) * j); v.cam.up.copy(v.up); v.cam.lookAt(...add(P, v.look)); v.cam.rotateZ(-(r.steer || 0) * (own ? .1 : .045)); const fov = own ? 78 + min(14, max(0, r.v - 10) * .4) : r.k === BOWL ? 64 : 64 + min(18, max(0, r.v - 10) * .5); v.cam.fov += ((r.time ? 55 : fov) - v.cam.fov) * min(1, dt * 4)
+  return [r.time ? 0 : fast * (own ? .065 : .05), r.time ? 0 : clamp((r.v - 36) / 30, 0, .5), r.dizzy > t || r.stun > t ? 1 : 0, v.wet]
 }
 /** 事件特寫：鏡頭離開選手，框住整個事件 */
 function watch(cam, r, h) {
@@ -129,12 +137,12 @@ function watch(cam, r, h) {
   if (e.type === 'jet') { eye = add(add(frame(T, e.k, e.u - 19 + q * 4).p, up, 3), out, -4); look = add(F.p, up, 19 - q * 15) }
   cam.position.set(...eye); cam.up.set(0, 1, 0); cam.lookAt(...look); cam.fov = cam.aspect < 1 ? fov + 8 : fov - 12; return [0, 0, 0, 0]
 }
-const tour = new THREE.PerspectiveCamera(58, 1, .1, 1900)
+const tour = new THREE.PerspectiveCamera(58, 1, .3, 5200)
 function flyover(q, lobby) { const T = W.T, u = lobby ? 60 + q * 13 % (T.end - 260) : 330 - q * 78, a = add(add(frame(T, 2, max(4, u)).p, [0, 1, 0], lobby ? 19 : 25), world_side(u), lobby ? 27 : 21), b = frame(T, 2, max(20, u + (lobby ? 34 : 40))).p; tour.position.set(...a); tour.up.set(0, 1, 0); tour.lookAt(...b); return max(4, u) }
 const world_side = u => { const f = frame(W.T, 2, max(4, u)).f; return unit(cross([f[0], 0, f[2]], [0, 1, 0])) }
 
 // ───────── 主迴圈 ─────────
-let prev = performance.now(), bank = 0, slow = 0, good = 0, scale = 1, cine = null, deck = []
+let prev = performance.now(), bank = 0, slow = 0, good = 0, scale = 1, cine = null, deck = [], late = 0, cap = .0215, lite = false, odd = 0 // lite：解析度降到底還是慢，就少畫遠景、影子隔一格更新
 const CINE = 2.9; let pace = 1
 const inputOf = r => { if (r.bot) return game.brain(W, r, r.skill); const p = players.get(r.id); return p || { steer: 0, jump: r.n?.jump || 0, hop: r.n?.hop || 0, shake: r.n?.shake || 0, shoot: r.n?.shoot || 0, dir: 1, pose: 'sit' } }
 function advance(dt) {
@@ -155,7 +163,7 @@ function draw(dt) {
   const w = innerWidth, h = innerHeight, dpr = min(devicePixelRatio, 1.5) * scale, pw = round(w * dpr), ph = round(h * dpr); if (target.width !== pw || target.height !== ph) { target.setSize(pw, ph); renderer.setPixelRatio(1); renderer.setSize(round(w * min(devicePixelRatio, 1.5)), round(h * min(devicePixelRatio, 1.5)), false) }
   const msaa = SOLO || views.length > 2 && !podium ? 0 : 4; if (target.samples !== msaa) { target.samples = msaa; target.dispose(); post.uniforms.aa.value = msaa ? 0 : 1 }
   const t = W.t, racing = ['countdown', 'race'].includes(phase), jobs = []; U.t.value = t0 += dt
-  if (podium) { podium.bodies.forEach((b, i) => { b.root.position.y = (i < 3 ? [1.7, 1.1, .7][i] : 0) + abs(sin(clock * 4.4 + b.phase)) * (i ? .16 : .34); b.update(i > 3 ? 'sad' : 'cheer', dt) }); if (random() < dt * 22) podium.drops.burst([(random() - .5) * 9, 6.5, (random() - .5) * 4], [0, 0, 0], 6, 2.5, ['#ff6f9f', '#ffd23f', '#4fc8ff', '#7be08a'][floor(random() * 4)], .16, 2.4); podium.drops.step(dt); const up = w < h; podium.cam.fov = up ? 52 : 36; podium.cam.position.set((up ? 0 : 3.4) + sin(clock * .3) * .8, 2.6, 12.6); podium.cam.lookAt(up ? 0 : 3.5, up ? -2.2 : 1.5, 0); jobs.push([podium.S, podium.cam, [0, 0, 1, 1], [0, 0, 0], null]); podium.drops.m.uniforms.h.value = ph }
+  if (podium) { podium.bodies.forEach((b, i) => { b.root.position.y = (i < 3 ? [1.7, 1.1, .7][i] : 0) + abs(sin(clock * 4.4 + b.phase)) * (i ? .16 : .34); b.update(i > 3 ? 'sad' : 'cheer', dt) }); if (random() < dt * 22) podium.drops.burst([(random() - .5) * 9, 6.5, (random() - .5) * 4], [0, 0, 0], 6, 2.5, ['#d8566f', '#e0b03c', '#4a9fc4', '#6fae72'][floor(random() * 4)], .1, 2.4); podium.drops.step(dt); const up = w < h; podium.cam.fov = up ? 52 : 36; podium.cam.position.set((up ? 0 : 3.4) + sin(clock * .3) * .8, 2.6, 12.6); podium.cam.lookAt(up ? 0 : 3.5, up ? -2.2 : 1.5, 0); jobs.push([podium.S, podium.cam, [0, 0, 1, 1], [0, 0, 0], null]); podium.drops.m.uniforms.h.value = ph }
   else {
     for (const v of riderViews) v.update(W, dt, t); W.riders.forEach((r, i) => { const S = riderViews[i]?.S; U.wake.value[i]?.set(r.hop || r.sea || r.carry || r.air && r.y > .3 ? -9 : r.k, r.u, r.x, clamp(r.v / 26, 0, 1.3)) }); items.update(t0); kicks.update(t0); shows.forEach((s, i) => { if (s.k !== s.e.k) { shows[i] = stageShow(s.e); s.dispose() } shows[i].close = cine?.e === s.e; shows[i].update(dt, t) }); if (racing) kicks.spray(drops, order[0]?.u || 0); drops.step(dt); if (racing || phase === 'score') shots(t)
     if (racing) views.forEach((v, i) => { let fx = chase(v, dt); if (cine) fx = watch(v.cam, v.r, shows.find(s => s.e === cine.e)); hud(v); jobs.push([world.scene, v.cam, layout(i), fx, v]) }); else { const u = phase === 'score' && views[0] ? (chase(views[0], dt), jobs.push([world.scene, views[0].cam, [0, 0, 1, 1], [0, 0, 0], { r: views[0].r }]), 0) : flyover(phase === 'intro' ? clock : t0, phase !== 'intro'); if (!jobs.length) jobs.push([world.scene, tour, [0, 0, 1, 1], [.03, 0, 0], { r: { u } }]) }
@@ -166,7 +174,7 @@ function draw(dt) {
   jobs.forEach(([scene, cam, [x, y, a, b], fx, v], i) => {
     const X = round(x * pw), Y = round((1 - y - b) * ph), A = round(a * pw), B = round(b * ph); target.viewport.set(X, Y, A, B); target.scissor.set(X, Y, A, B); target.scissorTest = true; renderer.setRenderTarget(target); cam.aspect = A / B; cam.updateProjectionMatrix()
     post.uniforms.box.value[i].set(x, 1 - y - b, a, b); post.uniforms.fx.value[i].set(fx[0], fx[1], fx[2], fx[3] || 0)
-    if (v) { world.tick(cam.position, t0, !i); world.range(cine && v.cam && !cine.e.type.startsWith('w') ? cine.e.u - 40 : v.r.u, SOLO ? 250 : jobs.length > 2 ? 270 : 400); items.range(v.r.u); for (const q of riderViews) q.detail(cam, SOLO || jobs.length > 2 ? 130 : 260); kicks.range(v.r.u); drops.m.uniforms.h.value = B; if (v.cam) { v.was ??= cam.position.clone(); drops.m.uniforms.cv.value.copy(cam.position).sub(v.was).divideScalar(max(dt, .004)).clampLength(0, 60); v.was.copy(cam.position) } for (const q of views) q.aim?.show(false); if (v.aim) { const p = players.get(v.r.id); v.aim.set(W, v.r, p?.aim || 0, t0) } if (world.sun.castShadow) { const c = v.rv ? v.rv.S.p : cam.position.toArray(); world.sun.target.position.set(...c); world.sun.position.set(...add(c, unit(world.L.sun[2]), 80)) } }
+    if (v) { world.tick(cam.position, t0, !i); world.range(cine && v.cam && !cine.e.type.startsWith('w') ? cine.e.u - 40 : v.r.u, lite ? 130 : SOLO ? 250 : jobs.length > 2 ? 270 : 400); items.range(v.r.u); for (const q of riderViews) q.detail(cam, SOLO || jobs.length > 2 ? 130 : 260); kicks.range(v.r.u); drops.m.uniforms.h.value = B; if (v.cam) { v.was ??= cam.position.clone(); drops.m.uniforms.cv.value.copy(cam.position).sub(v.was).divideScalar(max(dt, .004)).clampLength(0, 60); v.was.copy(cam.position) } for (const q of views) q.aim?.show(false); if (v.aim) { const p = players.get(v.r.id); v.aim.set(W, v.r, p?.aim || 0, t0) } if (world.sun.castShadow) { const c = v.rv ? v.rv.S.p : cam.position.toArray(); world.sun.target.position.set(...c); world.sun.position.set(...add(c, unit(world.L.sun[2]), 260)); const s = world.sun.shadow; s.autoUpdate = !lite && (jobs.length < 3 || !i); if (lite && !i && (odd ^= 1)) s.needsUpdate = true } }
     renderer.render(scene, cam); if (v) for (const [it, o] of items.list) o.visible = it.gone <= t
   })
   post.uniforms.n.value = jobs.length; renderer.setRenderTarget(null); renderer.setViewport(0, 0, renderer.domElement.width, renderer.domElement.height); renderer.render(flat, flatCam)
@@ -178,7 +186,8 @@ function shots(t) { // 飛出去的攻擊道具
 function loop(now) {
   requestAnimationFrame(loop); const raw = (now - prev) / 1000, dt = min(.1, raw); prev = now; keys(); if (window.paused) return; advance(dt); if (W) draw(dt * pace)
   // 太慢就降解析度，順了再升回來
-  if (raw < .2) { slow = slow * .95 + raw * .05; if (slow > .0215 && scale > .55) { scale = max(.55, scale - .02); good = 0 } else if (slow < .0178 && scale < 1 && ++good > 150) { scale = min(1, scale + .05); good = 60 } }
+  if (raw < .2) { slow = slow * .95 + raw * .05; if (slow > cap && scale > .55) { scale = max(.55, scale - .02); good = 0 } else if (slow > cap && ++late > 90) { late = 0; if (!lite) lite = true; else if (slow > .031 && slow < .036) { cap = .042; scale = 1; lite = false } } // 降到底還是剛好 30 格：是手機省電模式鎖住的，不是跑不動，畫質要還回來
+     else if (slow < .0178 && scale < 1 && ++good > 150) { scale = min(1, scale + .05); good = 60 } }
 }
 
 // ───────── 輸入與回報 ─────────
@@ -205,5 +214,5 @@ function snapshot() {
 if (!SOLO) setInterval(() => fetch('/state', { method: 'POST', body: JSON.stringify({ phase, stage, players: snapshot() }) }).catch(() => {}), 66)
 
 // 測試用：不靠畫面更新，直接往前跑
-window.dev = { set deck(v) { deck = v }, get W() { return W }, get phase() { return phase }, get views() { return views }, get order() { return order }, get people() { return people }, get scale() { return scale }, set scale(v) { scale = v }, players, receive, load, THREE, renderer, run(sec, step = 1 / 60) { for (let q = sec; q > 0; q -= step) { advance(step); for (const v of riderViews) v.update(W, step, W.t) } }, draw, start: () => startRace(), plan: a => { stages = a }, bench(n = 30) { const g = renderer.getContext(), p = new Uint8Array(4), a = performance.now(); for (let i = 0; i < n; i++) { advance(STEP); draw(STEP); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, p) } return [(performance.now() - a) / n, renderer.info.render.triangles, renderer.info.render.calls] } }
+window.dev = { set deck(v) { deck = v }, get W() { return W }, get phase() { return phase }, get views() { return views }, get order() { return order }, get people() { return people }, get lite() { return lite }, set lite(v) { lite = v }, get scale() { return scale }, set scale(v) { scale = v }, players, receive, load, THREE, renderer, run(sec, step = 1 / 60) { for (let q = sec; q > 0; q -= step) { advance(step); for (const v of riderViews) v.update(W, step, W.t) } }, draw, start: () => startRace(), plan: a => { stages = a }, bench(n = 30) { const g = renderer.getContext(), p = new Uint8Array(4), a = performance.now(); for (let i = 0; i < n; i++) { advance(STEP); draw(STEP); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, p) } return [(performance.now() - a) / n, renderer.info.render.triangles, renderer.info.render.calls] } }
 cast = await loadCast(); prepare(); load(stages[0], 1 + floor(random() * 90000)); go('lobby'); show('lobby'); requestAnimationFrame(loop)
