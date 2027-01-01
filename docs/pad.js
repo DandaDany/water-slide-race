@@ -6,14 +6,14 @@ const SOLO = document.body.dataset.mode === 'solo', $ = id => document.getElemen
 const store = (k, v) => { try { return v === undefined ? sessionStorage.getItem(k) : sessionStorage.setItem(k, v) } catch { return null } }
 const id = store('id') || Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('')
 store('id', id)
-const input = { id, name: '', look: store('look') || CAST[Math.random() * CAST.length | 0].id, steer: 0, jump: 0, hop: 0, dir: 1, shake: 0, pose: 'auto', start: 'steady', ready: false }
-let motion = false, roll = 0, zero = 0, flip = 1, events = -1, phase = '', me = null, alerted = '', kicked = 0, lastShake = 0, tick = 0, force = store('force') || '中'
+const input = { id, name: '', look: store('look') || CAST[Math.random() * CAST.length | 0].id, steer: 0, jump: 0, hop: 0, dir: 1, shake: 0, kick: 0, punch: 0, pose: 'auto', start: 'steady', ready: false }
+let near = null, motion = false, roll = 0, zero = 0, flip = 1, events = -1, phase = '', me = null, alerted = '', kicked = 0, lastShake = 0, tick = 0, force = store('force') || '中'
 if (!SOLO) $('name').value = store('name') || ''
 
 // ───────── 震動：Android 直接震；iPhone 沒有網頁震動，用系統開關的輕震、閃光和聲音代替 ─────────
-const BUZZ = { hit: [120, 40, 180], bump: [70], sea: [60, 50, 60, 50, 400], edge: [90, 60, 90], land: [40], perfect: [30, 30, 30, 30, 140], boost: [25, 25, 40, 25, 60, 25, 90], food: [25], item: [30, 40, 30], free: [40, 40, 40], stuck: [60, 60, 60, 60, 60, 60, 60], block: [40, 30, 120], aimed: [180, 60, 180], warn: [200, 80, 200, 80, 200], no: [20, 40, 20], win: [80, 60, 80, 60, 80, 60, 400],
+const BUZZ = { hit: [120, 40, 180], bump: [70], sea: [60, 50, 60, 50, 400], launch: [500, 60, 60, 40, 60, 40, 300], ko: [400, 80, 120], rage: [30, 30, 60, 30, 120], kick: [160], punch: [110, 30, 60], miss: [30, 60, 30], flat: [260], squash: [90, 40, 90], big: [60, 40, 90, 40, 140, 40, 220], capy: [700], pal: [40, 60, 40], grab: [60, 60, 60, 60, 60, 60, 60], boing: [30, 20, 60, 20, 120], uncle: [200, 60, 200], heavy: [350], five: [150, 40, 60], swap: [40, 40, 40, 40, 40], foe: [30], joke: [60, 60, 60], edge: [90, 60, 90], land: [40], perfect: [30, 30, 30, 30, 140], boost: [25, 25, 40, 25, 60, 25, 90], food: [25], item: [30, 40, 30], free: [40, 40, 40], stuck: [60, 60, 60, 60, 60, 60, 60], block: [40, 30, 120], aimed: [180, 60, 180], warn: [200, 80, 200, 80, 200], no: [20, 40, 20], win: [80, 60, 80, 60, 80, 60, 400],
   octopus: [60, 40, 110, 40, 180, 40, 260], aliens: [20, 30, 20, 30, 20, 30, 20, 30, 20, 30, 20, 30, 200], wave: [40, 20, 60, 20, 90, 20, 130, 20, 200], jet: [35, 15, 35, 15, 35, 15, 35, 15, 35, 15, 35, 15, 250], tick: [18], now: [90] }
-const FLASH = { hit: '#ff3b3b', bump: '#ff9a3b', sea: '#2f7bff', perfect: '#ffe14a', warn: '#ffffff', aimed: '#ff3bd0', boost: '#4dfff0', stuck: '#ffb020', win: '#ffe14a', octopus: '#ff5fa8', aliens: '#7dff6a', wave: '#4fc8ff', jet: '#ff8a3b', now: '#25d366' }
+const FLASH = { hit: '#ff3b3b', ko: '#ff3b3b', launch: '#ffffff', kick: '#ffe14a', punch: '#ffe14a', rage: '#ff6a2a', capy: '#2f7bff', big: '#7dff6a', bump: '#ff9a3b', sea: '#2f7bff', perfect: '#ffe14a', warn: '#ffffff', aimed: '#ff3bd0', boost: '#4dfff0', stuck: '#ffb020', win: '#ffe14a', octopus: '#ff5fa8', aliens: '#7dff6a', wave: '#4fc8ff', jet: '#ff8a3b', now: '#25d366' }
 const canBuzz = !!navigator.vibrate; let A
 function buzz(name) {
   const p = BUZZ[name]; if (!p) return
@@ -49,18 +49,19 @@ function onMotion(e) {
   const all = e.accelerationIncludingGravity; if (!all || all.x === null) return
   if (!motion) { motion = true; help() }
   const now = performance.now(), g = read({ acc: e.acceleration, all, rate: e.rotationRate, turn: (screen.orientation?.angle ?? window.orientation ?? 0) * PI / 180, dt: min(.05, max(.004, (now - before) / 1000)) }, zero, FORCE[force]); before = now; roll = g.roll
+  if (g.swing && phase === 'race') input[g.swing]++ // 旁邊有人才算攻擊，遊戲規則會判斷
   if (g.move) act(flip < 0 ? { left: 'right', right: 'left', up: 'up' }[g.move] : g.move); else if (stuck() && g.push > 9) shake()
   // 3 度內不動；之後小角度細、大角度快，23 度到底
   if (dragging) return // 手指正在拖的時候聽手指的
   const q = (roll - zero) * flip, m = min(1, max(0, abs(q) - 3) / 20); input.steer = sign(q) * m ** 1.25
 }
-const words = () => motion ? ['慢慢傾斜', '大力左右翻', '往上翻', '搖手機'] : ['慢慢拖', '快速左右滑', '往上滑', '快速亂滑']
-function help() { const [tilt, side, up, wag] = words(); put($('how'), `${tilt}＝閃躲，${side}＝換水道，${up}＝跳。被抱住就${wag}。`); for (const [k, v] of [['tilt', tilt], ['side', side], ['up', up]]) put(document.querySelector(`#teach .${k} b`), v) }
+const words = () => motion ? ['慢慢傾斜', '大力左右翻', '往上翻', '搖手機', '上下甩', '左右甩'] : ['慢慢拖', '快速左右滑', '往上滑', '快速亂滑', '上下滑', '左右滑']
+function help() { const [tilt, side, up, wag, kick, punch] = words(); put($('how'), `${tilt}＝閃躲，${side}＝換水道，${up}＝跳。旁邊有人時${kick}＝踢，${punch}＝打。被抱住就${wag}。`); for (const [k, v] of [['tilt', tilt], ['side', side], ['up', up]]) put(document.querySelector(`#teach .${k} b`), v) }
 // 沒有動作感測時用手指：慢慢拖是轉彎，快速滑是翻。手指只是放著不算，才不會握手機時誤觸
 let dragging = false, from = null
 $('pad').addEventListener('pointerdown', e => { from = { x: e.clientX, y: e.clientY, t: performance.now() }; $('pad').setPointerCapture(e.pointerId) })
 $('pad').addEventListener('pointermove', e => { if (!from) return; const x = e.clientX - from.x; if (abs(x) > 14) dragging = true; if (dragging) input.steer = max(-1, min(1, sign(x) * max(0, abs(x) - 8) / 70)) })
-for (const n of ['pointerup', 'pointercancel']) $('pad').addEventListener(n, e => { if (!from) return; const x = e.clientX - from.x, y = e.clientY - from.y, quick = n === 'pointerup' && performance.now() - from.t < 260; if (dragging) input.steer = 0; from = null; dragging = false; if (!quick) return; if (-y > 40 && -y > abs(x)) act('up'); else if (abs(x) > 45 && abs(x) > abs(y)) act(x < 0 ? 'left' : 'right') })
+for (const n of ['pointerup', 'pointercancel']) $('pad').addEventListener(n, e => { if (!from) return; const x = e.clientX - from.x, y = e.clientY - from.y, quick = n === 'pointerup' && performance.now() - from.t < 260; if (dragging) input.steer = 0; from = null; dragging = false; if (!quick) return; if (phase === 'race' && Math.hypot(x, y) > 40) input[abs(y) > abs(x) ? 'kick' : 'punch']++; if (-y > 40 && -y > abs(x)) act('up'); else if (abs(x) > 45 && abs(x) > abs(y)) act(x < 0 ? 'left' : 'right') })
 $('ready').onclick = async () => { if (SOLO) await unlock(); input.ready = !input.ready; buzz('tick'); paint() }
 for (const b of document.querySelectorAll('[data-go]')) b.onclick = () => { input.ready = true }
 $('flip').onclick = () => { flip = -flip; $('flip').setAttribute('aria-pressed', flip < 0) }
@@ -99,10 +100,11 @@ function update(s) {
   // 事件預告只在手機上出現
   const a = me.alert, key = a ? a.type + a.k : ''; $('alert').hidden = !a
   if (a) { const e = EVENTS[a.type], [name, color] = COLORS[a.k], n = Math.ceil(a.sec); $('alert').style.setProperty('--c', color); put($('alert').querySelector('.icon'), e.icon); put($('alert').querySelector('b'), `${name}色：${e.tip}`); put($('alert').querySelector('em'), `${n}`); if (key !== alerted) { buzz('warn'); tick = n } else if (n < tick) { tick = n; if (n < 4) buzz('tick') } } alerted = key
-  // 提示：被抱住、特技入口快到了、手上有道具
-  const [, side, up, wag] = words(), k = me.kick, near = k !== null && k !== undefined && !me.stuck, now = near && abs(k) < .25, C = $('cue'); C.classList.toggle('now', now); C.classList.toggle('shake', !!me.stuck)
-  const text = me.time ? '' : me.stuck ? `${wag}！` : near ? now ? `${up}！` : '準備…' : me.bowl && me.ammo ? `${side}：丟${AMMO[me.ammo]}` : ''; put($('cueText'), text); C.hidden = !text; $('ring').style.opacity = near && k > 0 ? 1 : 0
-  if (near) { $('ring').style.transform = `scale(${1 + max(0, k) * .9})`; const q = Math.ceil(k / .4); if (q !== kicked) { kicked = q; buzz(q < 1 ? 'now' : 'tick') } } else kicked = 0
+  if (me.foe !== near) { near = me.foe; if (near) buzz('foe') } // 打得到人了：輕震一下
+  // 提示：打得到人、被抱住、特技入口快到了、手上有道具
+  const [, side, up, wag] = words(), k = me.kick, entry = k !== null && k !== undefined && !me.stuck && !me.foe, now = entry && abs(k) < .25, C = $('cue'); C.classList.toggle('now', now || !!me.foe); C.classList.toggle('shake', !!me.stuck)
+  const text = me.time ? '' : me.foe ? '👊 甩！' : me.stuck ? `${wag}！` : entry ? now ? `${up}！` : '準備…' : me.bowl && me.ammo ? `${side}：丟${AMMO[me.ammo]}` : ''; put($('cueText'), text); C.hidden = !text; $('ring').style.opacity = entry && k > 0 ? 1 : 0
+  if (entry) { $('ring').style.transform = `scale(${1 + max(0, k) * .9})`; const q = Math.ceil(k / .4); if (q !== kicked) { kicked = q; buzz(q < 1 ? 'now' : 'tick') } } else kicked = 0
 }
 /** link 把操作送出去，拿回自己的狀態 */
 export function start(link) {
@@ -119,7 +121,7 @@ export function start(link) {
 }
 /** 用電腦打開單人版時的按鍵 */
 function keyboard() {
-  const held = {}, turn = () => { input.steer = (held.ArrowRight ? 1 : 0) - (held.ArrowLeft ? 1 : 0) }, move = { ArrowUp: 'up', ' ': 'up', a: 'left', d: 'right' }
-  addEventListener('keydown', e => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (e.repeat) return; held[k] = true; if (k.startsWith('Arrow') || k === ' ') e.preventDefault(); turn(); if (k === ' ' && phase === 'lobby') $('ready').click(); else if (k === ' ' && phase !== 'race') input.ready = true; else if (move[k]) act(move[k]) })
+  const held = {}, turn = () => { input.steer = (held.ArrowRight ? 1 : 0) - (held.ArrowLeft ? 1 : 0) }, move = { ArrowUp: 'up', ' ': 'up', w: 'up', a: 'left', d: 'right' }, swing = { ArrowUp: 'kick', ' ': 'kick', w: 'kick', s: 'kick', ArrowDown: 'kick', a: 'punch', d: 'punch' }
+  addEventListener('keydown', e => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (e.repeat) return; held[k] = true; if (k.startsWith('Arrow') || k === ' ') e.preventDefault(); turn(); if (k === ' ' && phase === 'lobby') $('ready').click(); else if (k === ' ' && phase !== 'race') input.ready = true; else { if (swing[k] && phase === 'race') input[swing[k]]++; if (move[k]) act(move[k]) } })
   addEventListener('keyup', e => { held[e.key] = false; turn() })
 }

@@ -27,15 +27,16 @@ if(id<3.5)return smoothstep(.022+w,.022,abs(p.z-.005))*step(.1,abs(p.x));
 if(id<4.5){float d=abs(abs(p.x)-.088-.06*abs(p.y-1.));return smoothstep(.0125+w,.0125,d);}
 float b=p.y/.085,i=floor(b);vec2 q=vec2(fract(a/.75+i*.5)-.5,fract(b)-.5);float r=length(q),t=atan(q.y,q.x),v=w*12.;return max(smoothstep(.31+.1*cos(t*5.)+v,.31+.1*cos(t*5.),r),2.*smoothstep(.1+v,.1,r));}`
 function bodyMat(trim) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: .9 }); m.userData.cut = { value: 9 }
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: .9 }); Object.assign(m.userData, { cut: { value: 9 }, belly: { value: 0 }, pump: { value: 0 }, cold: { value: 0 } })
   m.onBeforeCompile = s => {
-    s.uniforms.trim = { value: new THREE.Color(trim) }; s.uniforms.cut = m.userData.cut
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mat;varying vec4 vM;varying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvM=mat;vB=position;')
+    s.uniforms.trim = { value: new THREE.Color(trim) }; for (const k in m.userData) s.uniforms[k] = m.userData[k]
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mat;varying vec4 vM;varying vec3 vB;uniform float belly,pump;').replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+vec3 bd=position-vec3(0.,1.05,.05);float bl=belly*exp(-pow(length(bd*vec3(.9,1.05,1.))/.25,2.5))*mix(.62,1.,smoothstep(.13,-.05,position.z));bd=normalize(bd+vec3(0.,0.,-.03));objectNormal=normalize(mix(objectNormal,bd,min(1.,bl*1.2)));float pp=pump*max(smoothstep(.16,.27,abs(position.x))*smoothstep(.66,.5,abs(position.x)),exp(-pow(distance(position,vec3(0.,1.24,-.02))/.17,4.))*.7);`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvM=mat;vB=position;transformed+=bd*bl*.37+objectNormal*pp*.1;')
     // 種類：0 皮膚（帶水光）1 頭髮 2 布 3 亮面 4 金屬 5 橡膠 6 花瓣
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vM;varying vec3 vB;uniform vec3 trim;uniform float cut;${NOISE}${PATTERN}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vM;varying vec3 vB;uniform vec3 trim;uniform float cut,cold;${NOISE}${PATTERN}`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor=kd<.5?mix(mix(.42,.62,wet),.12,bead):kd<1.5?.42:kd<2.5?.7:kd<3.5?.1:kd<4.5?.25:kd<5.5?.32:.8;`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=kd>3.5&&kd<4.5?1.:0.;')
-      .replace('#include <color_fragment>', `if(vB.y>cut||cut<9.&&abs(vB.x)>.25)discard;\n#include <color_fragment>\nfloat kd=floor(vM.x+.5),ao=vM.z/255.,wet=nz(vB*13.),px=length(fwidth(vB)),strand=0.,near=smoothstep(.006,.0015,px),bead=kd<.5?smoothstep(.72,.8,nz(vB*vec3(190.,150.,190.))*.75+wet*.25)*near:0.;diffuseColor.rgb=pow(diffuseColor.rgb,vec3(2.2));if(vM.w>.5){float e=(vM.w/255.-.5)/14.;if(kd>.5&&kd<1.5)e+=(nz(vB*vec3(230.,40.,230.))-.5)*.007;if(e>0.)discard;}if(kd>1.5&&kd<2.5&&vM.w>.5){float e=(vM.w/255.-.5)/14.,id=floor(vM.y+.5),wide=step(7.5,id),k=cloth(vB,id-8.*wide),c=mix(.011,.023,wide),hem=clamp((e+c)/min(fwidth(e)+1e-5,.003)+1.,0.,1.);diffuseColor.rgb=mix(mix(diffuseColor.rgb,trim,min(k,1.)),vec3(1.,.62,.05),max(k-1.,0.));diffuseColor.rgb=mix(diffuseColor.rgb,trim,hem);}if(kd<.5)diffuseColor.rgb*=mix(vec3(.62,.36,.3),vec3(1.),ao)*(.93+.12*nz(vB*31.))*(1.+(nz(vB*260.)-.5)*.16*near);else diffuseColor.rgb*=mix(.4,1.,ao);if(kd>.5&&kd<1.5){strand=nz(vB*vec3(190.,26.,190.));diffuseColor.rgb*=mix(1.,.55+.9*strand,smoothstep(.02,.004,px));}`)
+      .replace('#include <color_fragment>', `if(cut<1.2?vB.y>cut||abs(vB.x)>.25:vB.y>cut&&abs(vB.x)<.24)discard;\n#include <color_fragment>\nfloat kd=floor(vM.x+.5),ao=vM.z/255.,wet=nz(vB*13.),px=length(fwidth(vB)),strand=0.,near=smoothstep(.006,.0015,px),bead=kd<.5?smoothstep(.72,.8,nz(vB*vec3(190.,150.,190.))*.75+wet*.25)*near:0.;diffuseColor.rgb=pow(diffuseColor.rgb,vec3(2.2));if(vM.w>.5){float e=(vM.w/255.-.5)/14.;if(kd>.5&&kd<1.5)e+=(nz(vB*vec3(230.,40.,230.))-.5)*.007;if(e>0.)discard;}if(kd>1.5&&kd<2.5&&vM.w>.5){float e=(vM.w/255.-.5)/14.,id=floor(vM.y+.5),wide=step(7.5,id),k=cloth(vB,id-8.*wide),c=mix(.011,.023,wide),hem=clamp((e+c)/min(fwidth(e)+1e-5,.003)+1.,0.,1.);diffuseColor.rgb=mix(mix(diffuseColor.rgb,trim,min(k,1.)),vec3(1.,.62,.05),max(k-1.,0.));diffuseColor.rgb=mix(diffuseColor.rgb,trim,hem);}if(kd<.5)diffuseColor.rgb*=mix(vec3(.62,.36,.3),vec3(1.),ao)*(.93+.12*nz(vB*31.))*(1.+(nz(vB*260.)-.5)*.16*near);else diffuseColor.rgb*=mix(.4,1.,ao);if(kd<.5)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.3,.5,.95)*(.35+dot(diffuseColor.rgb,vec3(.5))),cold*.75);if(kd>.5&&kd<1.5){strand=nz(vB*vec3(190.,26.,190.));diffuseColor.rgb*=mix(1.,.55+.9*strand,smoothstep(.02,.004,px));}`)
       .replace('#include <normal_fragment_maps>', `if(kd<.5&&px<.006)${BUMPY('(nz(vB*240.)*.35+bead)', '.0008*near')}if(kd>.5&&kd<1.5&&px<.012)${BUMPY('strand', '.0022*smoothstep(.01,.003,px)')}if(kd>1.5&&kd<2.5&&px<.006)${BUMPY('sin(vB.x*420.+vB.z*420.)*sin(vB.y*504.)', '.0009*smoothstep(.006,.002,px)')}`)
       .replace('#include <opaque_fragment>', `float rim=pow(1.-saturate(dot(normal,normalize(vViewPosition))),2.6);outgoingLight+=diffuseColor.rgb*(kd<.5?vec3(.3,.2,.17):vec3(kd<1.5?.5:kd<2.5||kd>5.5?.4:.12))*rim*ao;outgoingLight*=mix(.78,1.,ao);\n#include <opaque_fragment>`)
   }
@@ -53,6 +54,15 @@ const POSE = {
   carry: { y: .85, torso: [0, .9, -.42], head: [0, .9, .4], arm: [.9, .1, -.4], fore: [.9, .35, -.2], leg: [.22, -.9, .35], shin: [.12, -.85, .5] },
   cheer: { y: .84, torso: [0, 1, .04], head: [0, 1, .06], arm: [.97, .2, -.05], fore: [-.3, .94, -.1], leg: [.26, -.96, 0], shin: [.04, -1, .04] },
   sad: { y: .13, torso: [0, .93, -.36], head: [0, .8, -.6], arm: [.3, -.75, -.6], fore: [-.25, -.35, -.9], leg: [.16, .62, -.78], shin: [.04, -.86, -.5] },
+  kick: { y: .78, torso: [0, .9, .42], head: [0, 1, -.15], arm: [.85, .2, .3], fore: [.7, .7, -.2], leg: [.1, .16, -1], shin: [.02, .1, -1], L: { leg: [-.2, -.95, .15], shin: [-.05, -.96, .3] } },
+  punch: { y: .7, torso: [0, .93, -.36], head: [0, 1, -.05], arm: [.3, .12, -.95], fore: [.02, .14, -1], leg: [.4, -.72, -.55], shin: [.1, -.98, .15], L: { arm: [-.75, -.45, .2], fore: [.1, .6, -.8], leg: [-.35, -.72, .58], shin: [-.1, -.8, .58] } },
+  ko: { y: .12, torso: [0, .06, 1], head: [.25, .2, .95], arm: [.95, .15, .2], fore: [.8, .5, .2], leg: [.35, .25, -.9], shin: [.3, -.1, -.95] },
+  offer: { y: .84, torso: [.34, .94, -.12], head: [.1, 1, -.1], arm: [.95, .28, -.28], fore: [.97, .1, -.32], leg: [.2, -.97, 0], shin: [.05, -1, .05], L: { arm: [-.5, -.8, 0], fore: [-.2, .3, -.9] } },
+  offerL: { y: .84, torso: [-.34, .94, -.12], head: [-.1, 1, -.1], arm: [.5, -.8, 0], fore: [.2, .3, -.9], leg: [.2, -.97, 0], shin: [.05, -1, .05], L: { arm: [-.95, .28, -.28], fore: [-.97, .1, -.32] } },
+  holdTall: { y: .13, torso: [0, .98, .18], head: [0, 1, -.05], arm: [.14, .1, -.98], fore: [-.38, .4, -.83], leg: [.3, .2, -.94], shin: [.1, -.24, -.97] }, // 直立畫面很窄，手要更靠中間
+  hold: { y: .13, torso: [0, .98, .18], head: [0, 1, -.05], arm: [.3, .16, -.95], fore: [-.3, .42, -.86], leg: [.3, .2, -.94], shin: [.1, -.24, -.97] },
+  wash: { y: .84, torso: [0, 1, .08], head: [0, 1, .1], arm: [.75, .62, .1], fore: [-.75, .55, .35], leg: [.3, -.95, 0], shin: [.05, -1, .05], L: { arm: [-.7, -.5, -.3], fore: [.75, .1, -.6] } },
+  cling: { y: .2, torso: [0, .32, -.95], head: [0, .9, -.45], arm: [.35, .1, -.94], fore: [-.3, .05, -.95], leg: [.2, -.05, .98], shin: [.1, .2, .97] },
   drive: { y: .5, torso: [0, .88, -.47], head: [0, 1, .1], arm: [.42, -.42, -.8], fore: [.05, -.12, -1], leg: [.56, -.3, -.77], shin: [.2, -.9, .4] },
 }
 const REST = BONES.map(b => V(...b.end).sub(V(...b.at)).normalize()), LIMB = [['arm', 3, 5], ['fore', 4, 6], ['leg', 7, 9], ['shin', 8, 10]]
@@ -63,18 +73,21 @@ export class Body {
     BONES.forEach((b, i) => { const up = b.up < 0 ? [0, 0, 0] : BONES[b.up].at; bones[i].position.set(b.at[0] - up[0], b.at[1] - up[1], b.at[2] - up[2]); if (b.up >= 0) bones[b.up].add(bones[i]) })
     this.id = who.id; this.tall = who.tall; this.root = new THREE.Group(); this.tilt = new THREE.Group(); this.root.add(this.tilt); this.tilt.add(bones[0]); bones[0].updateWorldMatrix(true, true)
     const mesh = new THREE.SkinnedMesh(cast[who.id], bodyMat(who.trim)); mesh.bind(new THREE.Skeleton(bones), new THREE.Matrix4()); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; this.tilt.add(mesh); this.tilt.scale.setScalar(this.tall)
-    this.cut = mesh.material.userData.cut; this.bones = bones; this.dir = {}; this.vel = {}; this.y = .3; this.vy = 0; this.yaw = 0; this.q = BONES.map(Q); this.t = Math.random() * 9
+    this.mesh = mesh; this.look = mesh.material.userData; this.cut = this.look.cut; this.bones = bones; this.dir = {}; this.vel = {}; this.y = .3; this.vy = 0; this.yaw = 0; this.q = BONES.map(Q); this.t = Math.random() * 9
     for (const k of ['torso', 'head', ...LIMB.flatMap(([n]) => [n + 'R', n + 'L']), 'hair']) { this.dir[k] = V(0, 1, 0); this.vel[k] = V() }
     this.snap = true
   }
   /** pose 姿勢名；push 是身體感受到的加速度（自己的座標）；steer 左右傾；look 頭往左右看 */
-  update(pose, dt, { push = V(), steer = 0, look = 0, wave = 1 } = {}) {
+  update(pose, dt, { push = V(), steer = 0, look = 0, wave = 1, flail = 0 } = {}) {
     const P = POSE[pose] || POSE.sit, t = this.t += dt, d = this.dir, fly = pose === 'fly' || pose === 'carry' ? 1 : .35, n = min(4, Math.ceil(dt / .012)), h = dt / n || 0
     const goal = (k, [x, y, z], s = 1, stiff = 130, damp = 13, loose = .012) => { const g = V(x * s, y, z).normalize(), v = this.vel[k], a = d[k]; if (this.snap) { a.copy(g); return } for (let i = 0; i < n; i++) { v.addScaledVector(g.clone().sub(a), stiff * h).addScaledVector(v, -damp * h).addScaledVector(push, -loose * stiff * .1 * h); a.addScaledVector(v, h) } a.normalize() }
     const sway = (f, a, p = 0) => sin(t * f + p) * a * wave
     this.yaw += ((P.yaw || 0) - this.yaw) * (this.snap ? 1 : 1 - exp(-dt * 9)); const c = cos(this.yaw), s = sin(this.yaw), spin = v => [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c]
     goal('torso', [P.torso[0] + steer * .3, P.torso[1], P.torso[2]], 1, 95, 11, .03); goal('head', [P.head[0] + steer * .12 + sway(2.1, .05), P.head[1], P.head[2] + sway(3.3, .03)], 1, 75, 8, .05)
-    for (const [name] of LIMB) for (const m of [1, -1]) { let v = m < 0 ? P.L?.[name] || [-P[name][0], P[name][1], P[name][2]] : P[name]; v = P.yaw ? spin(v) : v; const up = name === 'arm' || name === 'fore'; goal(name + (m > 0 ? 'R' : 'L'), [v[0] + (up ? steer * .2 : 0), v[1] + (up ? sway(9 * fly + 3, .1 * fly + .04, m + (name === 'fore')) : sway(6, .05 * fly, m * 2)), v[2] + (up ? sway(7, .06, m * 2) : sway(8, .12 * fly, m))], 1, up ? 100 : 130, up ? 8 : 12, up ? .05 : .02) }
+    LIMB.forEach(([name], n) => { for (const m of [1, -1]) {
+      let v = m < 0 ? P.L?.[name] || [-P[name][0], P[name][1], P[name][2]] : P[name]; v = P.yaw ? spin(v) : v; const up = n < 2, w = flail && (f => flail * sin(t * f + m * 2.1 + n * 1.7)) // flail：暈倒或被打飛時，手腳亂甩
+      goal(name + (m > 0 ? 'R' : 'L'), [v[0] + (up ? steer * .2 : 0) + (w && w(13)), v[1] + (up ? sway(9 * fly + 3, .1 * fly + .04, m + (name === 'fore')) : sway(6, .05 * fly, m * 2)) + (w && abs(w(10.3))), v[2] + (up ? sway(7, .06, m * 2) : sway(8, .12 * fly, m)) + (w && w(11.7) * .7)], 1, up ? 100 : 130, up ? 8 : 12, up ? .05 : .02)
+    } })
     goal('hair', [sway(9, .16), -.72, .7 + sway(13, .1)], 1, 60, 4.5, .1)
     this.vy += ((P.y - this.y) * 120 - this.vy * 13) * min(.03, dt); this.y = max(.04, this.y + this.vy * min(.03, dt)); if (this.snap) { this.y = P.y; this.vy = 0 }
     // 方向轉成骨頭旋轉：軀幹先轉，四肢再扣掉軀幹的旋轉
@@ -85,7 +98,7 @@ export class Body {
     BONES.forEach((b, i) => { this.bones[i].quaternion.copy(b.up < 0 ? q[0] : q[b.up].clone().invert().multiply(q[i])) })
     this.bones[0].position.set(0, this.y, 0); this.snap = false
   }
-  /** 第一人稱只畫一部分，影子還是全身：9 全身、1 腰部以下、-9 都不畫 */
+  /** 第一人稱只畫一部分，影子還是全身：9 全身、1.33 不畫頭、1 腰部以下、-9 都不畫 */
   part(n) { this.cut.value = n }
   /** 坐著時臀部離水面的高度 */
   get seat() { return this.y * this.tall }

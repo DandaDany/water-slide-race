@@ -31,12 +31,17 @@ canvas{position:fixed;inset:0;display:block;width:100vw;height:100vh;height:100d
 #intro{position:fixed;z-index:3;left:24px;right:24px;bottom:32%;text-shadow:0 3px 14px #04384fe0;pointer-events:none;font-weight:700}#intro b{display:block;font-size:min(15vw,20vh);line-height:1.05;font-weight:900}
 .panel{position:fixed;z-index:6;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));max-height:74dvh;overflow:auto;background:#053f58f0;border-radius:22px;padding:14px 16px;font-size:15px}.panel .go{width:100%;margin-top:10px;padding:13px}
 .panel h1{font-size:23px}.rows{list-style:none;margin:0;padding:0}.rows li{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid #ffffff25}.rows .face{width:32px;margin:0;border-radius:50%;flex:none}.rows b{flex:1}.rows em{font-style:normal;color:#ffd23f;font-weight:800}
-.lanes{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;text-align:center;font-size:12px}.lanes div{border-radius:9px;padding:5px 1px;color:#06283a;font-weight:700}.lanes small{display:block;font-weight:600;font-size:11px}.keys{font-size:12px;opacity:.85;margin-top:8px}
+.lanes{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;text-align:center;font-size:12px}.lanes div{border-radius:9px;padding:5px 1px;color:#06283a;font-weight:700}.lanes small{display:block;font-weight:600;font-size:11px}.keys{font-size:12px;opacity:.85;margin-top:8px}
 @media (orientation:landscape){
   #race.on{display:flex}
   #race #alert{left:24vw;right:24vw;top:52px}.panel{left:auto;width:min(480px,60vw);max-height:92dvh}#intro{bottom:40%}
 }
 @media (max-height:420px){.view .kmh{font-size:58px}.view .stam{top:calc(max(12px,env(safe-area-inset-top)) + 78px)}.view .toast{top:32%}}
+/* 出糗重播 */
+#shame{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}#shame div{position:relative;border-radius:14px;overflow:hidden;background:#04202e}#shame div:only-child{grid-column:1/-1}#shame canvas{position:static;display:block;width:100%;height:auto}#shame .face{position:absolute;left:6px;bottom:6px;width:34px;margin:0;border-radius:50%;border:2px solid #fff}
+/* 打中人的慢動作：四周變暗，數字先收起來 */
+.slow::after{content:'';position:fixed;inset:0;z-index:2;pointer-events:none;box-shadow:inset 0 0 18vmin #04202ecc}.slow .kmh,.slow .stam,.slow #map{opacity:0}.view .kmh,.view .stam{transition:opacity .15s}
+.view .kmh.hot{color:#ffe14a;text-shadow:0 0 18px #ff5a1f,0 2px 6px #7a1d00}
 /* 事件特寫：上下黑邊加標題 */
 #cine{position:fixed;inset:0;z-index:4;pointer-events:none;display:flex;flex-direction:column;align-items:center;padding-top:3vh;border:solid #04202e;border-width:7vh 0;animation:bars .3s}#cine span{font-size:min(18vw,14vh);line-height:1;animation:pop .45s cubic-bezier(.2,1.8,.5,1)}#cine b{font-size:min(11vw,13vh);font-weight:900;font-style:italic;line-height:1.1;text-shadow:0 4px 0 #ff6b4a,0 10px 26px #04202e;animation:pop .45s .08s cubic-bezier(.2,1.8,.5,1) backwards}#cine[hidden]{display:none}
 @media (orientation:landscape){#cine{align-items:flex-start;justify-content:flex-end;padding:0 0 2vh 4vw}}
@@ -66,7 +71,7 @@ canvas{position:fixed;inset:0;display:block;width:100vw;height:100vh;height:100d
   <div id="alert" hidden><span class="icon"></span><b></b><em></em></div>
 </main>
 <section id="score" class="panel" hidden><h1 id="scoreTitle"></h1><ul id="scoreRows" class="rows"></ul><h2>每條水道的真正長度和流速</h2><div id="lanes" class="lanes"></div><p id="lies" class="keys"></p><button class="go" data-go>繼續</button><p id="next" class="keys"></p></section>
-<section id="final" class="panel" hidden><h1 id="finalTitle"></h1><ul id="finalRows" class="rows"></ul><h2>特別獎</h2><ul id="awards" class="rows"></ul><button class="go" data-go>再來一場</button><button style="width:100%;margin-top:8px;text-align:center" onclick="location.reload()">換角色</button></section>
+<section id="final" class="panel" hidden><h1 id="finalTitle"></h1><div id="shame" hidden></div><ul id="finalRows" class="rows"></ul><h2>特別獎</h2><ul id="awards" class="rows"></ul><button class="go" data-go>再來一場</button><button style="width:100%;margin-top:8px;text-align:center" onclick="location.reload()">換角色</button></section>
 <div id="flash"></div><label id="haptic" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
 <div id="boot"><b>滑水道競速</b><span>載入中…</span></div>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>

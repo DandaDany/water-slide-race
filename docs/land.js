@@ -118,7 +118,7 @@ export function makeLand(T, look) {
   const L = LAND[look], B = T.bowl, S = [], win = (a, w, f) => a.map((_, i) => f(a.slice(max(0, i - w), i + w + 1)))
   // 賽道中心線與五條水道裡最低的高度
   const low = win(Array.from({ length: T.end }, (_, u) => min(...T.lanes.map(l => l.P[u][1]))), 18, a => min(...a)), Y = win(low, 14, a => a.reduce((x, y) => x + y, 0) / a.length)
-  for (let u = 0; u < T.end; u += 6) { const p = T.lanes[2].P[u], f = T.lanes[2].F[u]; S.push([p[0], p[2], Y[u] - 4.5, u, f[0], f[2]]) }
+  for (let u = 0; u < T.end; u += 6) { const p = T.hub.P[u], f = T.hub.F[u]; S.push([p[0], p[2], Y[u] - 4.5, u, f[0], f[2]]) }
   const f0 = S[0]; for (let i = 1; i < 14; i++) S.unshift([f0[0] - f0[4] * i * 9, f0[1] - f0[5] * i * 9, f0[2] + i * 1.2, 0, f0[4], f0[5]])
   const hub = [B.hub[0], B.hub[2]], by = B.hub[1] - B.depth - 5; for (let i = 0; i < 12; i++) for (const r of [8, 22, 34]) S.push([hub[0] + cos(i / 12 * TAU) * r, hub[1] + sin(i / 12 * TAU) * r, by, T.length, B.fwd[0], B.fwd[2]])
   const xs = S.map(s => s[0]), zs = S.map(s => s[1]), G = 5, x0 = min(...xs) - 270, z0 = min(...zs) - 230, nx = Math.ceil((max(...xs) + 270 - x0) / G), nz = Math.ceil((max(...zs) + 60 - z0) / G), h = new Float32Array((nx + 1) * (nz + 1)), dist = new Float32Array(h.length), prog = new Float32Array(h.length)
