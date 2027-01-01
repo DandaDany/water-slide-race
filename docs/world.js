@@ -23,8 +23,8 @@ function detailTexture() {
   }
   const t = new THREE.DataTexture(out, N, N, THREE.RGBAFormat, THREE.HalfFloatType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t
 }
-// 極亮的反光會讓半精度畫面變成無限大，光暈就會出現彩色方塊，所以先限制上限
-THREE.ShaderChunk.opaque_fragment += '\ngl_FragColor.rgb=clamp(gl_FragColor.rgb,vec3(0.),vec3(8.));'
+// 極亮的反光會變成無限大，壓扁的三角形會算出非數字，光暈都會把它們放大成方塊，所以先擋掉。非數字要比對位元，顯示卡會把一般的比較最佳化掉
+THREE.ShaderChunk.dithering_fragment += '\nif(any(equal(floatBitsToUint(gl_FragColor)&0x7f800000u,uvec4(0x7f800000u))))gl_FragColor=vec4(diffuse*.5,opacity);gl_FragColor.rgb=clamp(gl_FragColor.rgb,vec3(0.),vec3(8.));'
 const BUMP = `vec3 bumpy(vec3 n,float h,float k){vec3 p=-vViewPosition,sx=dFdx(p),sy=dFdy(p),r1=cross(sy,n),r2=cross(n,sx);float d=dot(sx,r1);return normalize(abs(d)*n-sign(d)*k*(dFdx(h)*r1+dFdy(h)*r2));}`
 // 兩張影子：第 1 盞燈是跟著玩家的清晰影子；第 2 盞亮度 0，只在開場畫一次，提供整座山的影子
 { const c = THREE.ShaderChunk, near = '#if UNROLLED_LOOP_INDEX < 1\n'
@@ -162,8 +162,8 @@ function waterMat(look, index) {
     color_fragment: `float x=vQ.x,s=vQ.y-t*11.,s2=vQ.y-t*7.5,e=abs(x)/1.6,far=smoothstep(10.,70.,length(vViewPosition));vec2 u1=vec2(x*.21,s*.075),u2=vec2(x*.47+.3,s2*.2+.2),u3=vec2(x*1.15,s*.52);vec4 a1=texture2D(wA,u1),a2=texture2D(wA,u2),a3=texture2D(wA,u3),st=texture2D(detail,vec2(x*.34+.17,s*.017));
       slope=(texture2D(wB,u1).xy-.5)*vec2(1.,.45)+(texture2D(wB,u2).xy-.5)*vec2(1.,.6)+(texture2D(wB,u3).xy-.5)*vec2(.8,.7)*(1.-far);
       float lump=smoothstep(.36,.66,a1.b*.55+st.a*.5);foam=(a1.g*.55+a2.g*.75)*lump*(.45+a3.g*1.1)+smoothstep(.5,.75,st.a)*.3*(.2+a2.b*a3.a*2.6);foam+=smoothstep(.72,1.06,e+a1.b*.45-.2)*(.25+a2.g*.9+a3.g*.5);
-      for(int i=0;i<6;i++){vec4 w=wake[i];if(abs(w.x-${index.toFixed(1)})<.5){float d=w.y-vQ.z;float dx=abs(x-w.z);if(d>-.8&&d<13.){float sp=.22+max(d,0.)*.075;foam+=(smoothstep(.36,.0,abs(dx-sp))*1.2+smoothstep(sp,.0,dx)*.7)*(.18+a2.g*.9+a3.g*.8)*smoothstep(13.,1.,d)*smoothstep(-.8,.3,d)*w.w;}}}
-      foam=clamp(foam,0.,1.);vec3 c=mix(diffuseColor.rgb*(.5+.6*a1.r),${glsl(b)},a2.r*a2.r*.35);diffuseColor.rgb=mix(c,vec3(.9,.94,.96)*(.8+.25*a3.b),foam);diffuseColor.a=mix(.16+.2*a1.r,.94,foam);`,
+      for(int i=0;i<6;i++){vec4 w=wake[i];if(abs(w.x-${index.toFixed(1)})<.5){float d=w.y-vQ.z;float dx=abs(x-w.z);if(d>-.8&&d<13.){float sp=.22+max(d,0.)*.075;foam+=(smoothstep(.36,.0,abs(dx-sp))*1.2+smoothstep(sp,.0,dx)*.4)*(.18+a2.g*.9+a3.g*.8)*smoothstep(13.,1.,d)*smoothstep(-.8,.3,d)*w.w;}}}
+      foam=clamp(foam*.72,0.,1.);vec3 c=mix(diffuseColor.rgb*(.5+.6*a1.r),${glsl(b)},a2.r*a2.r*.35);diffuseColor.rgb=mix(c,vec3(.9,.94,.96)*(.8+.25*a3.b),foam);diffuseColor.a=mix(.16+.2*a1.r,.94,foam);`,
     roughnessmap_fragment: 'float roughnessFactor=mix(.05,.8,foam);',
     // 沿水道的切線方向由座標變化推回來，波紋才會貼著彎曲的水道
     normal_fragment_maps: 'vec3 dpx=dFdx(-vViewPosition),dpy=dFdy(-vViewPosition);vec2 qx=dFdx(vQ.xy),qy=dFdy(vQ.xy);float dt2=qx.x*qy.y-qx.y*qy.x;if(abs(dt2)>1e-12){vec3 Tx=normalize((dpx*qy.y-dpy*qx.y)*sign(dt2)),By=normalize((dpy*qx.x-dpx*qy.x)*sign(dt2));normal=normalize(normal+(Tx*slope.x+By*slope.y)*(1.-.45*far)*1.15);}', opaque_fragment: WET,

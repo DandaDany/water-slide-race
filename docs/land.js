@@ -105,7 +105,7 @@ export function groundMat(look, maps, U, W) {
 }
 /** 空氣感：越遠越淡，也越藍；看向太陽那邊偏暖 */
 export const FOG = `#ifdef USE_FOG
-  float ff=1.-exp(-pow(vFogDepth/fogFar,1.35)*2.6);gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,ff);
+  float ff=1.-exp(-pow(max(0.,vFogDepth)/fogFar,1.35)*2.6);gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,ff);
 #endif`
 
 /** 海水：近岸和遠處共用同一個公式，接縫才看不出來 */

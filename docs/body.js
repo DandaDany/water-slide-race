@@ -27,15 +27,15 @@ if(id<3.5)return smoothstep(.022+w,.022,abs(p.z-.005))*step(.1,abs(p.x));
 if(id<4.5){float d=abs(abs(p.x)-.088-.06*abs(p.y-1.));return smoothstep(.0125+w,.0125,d);}
 float b=p.y/.085,i=floor(b);vec2 q=vec2(fract(a/.75+i*.5)-.5,fract(b)-.5);float r=length(q),t=atan(q.y,q.x),v=w*12.;return max(smoothstep(.31+.1*cos(t*5.)+v,.31+.1*cos(t*5.),r),2.*smoothstep(.1+v,.1,r));}`
 function bodyMat(trim) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: .9 })
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: .9 }); m.userData.cut = { value: 9 }
   m.onBeforeCompile = s => {
-    s.uniforms.trim = { value: new THREE.Color(trim) }
+    s.uniforms.trim = { value: new THREE.Color(trim) }; s.uniforms.cut = m.userData.cut
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mat;varying vec4 vM;varying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvM=mat;vB=position;')
     // 種類：0 皮膚（帶水光）1 頭髮 2 布 3 亮面 4 金屬 5 橡膠 6 花瓣
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vM;varying vec3 vB;uniform vec3 trim;${NOISE}${PATTERN}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vM;varying vec3 vB;uniform vec3 trim;uniform float cut;${NOISE}${PATTERN}`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor=kd<.5?mix(mix(.42,.62,wet),.12,bead):kd<1.5?.42:kd<2.5?.7:kd<3.5?.1:kd<4.5?.25:kd<5.5?.32:.8;`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=kd>3.5&&kd<4.5?1.:0.;')
-      .replace('#include <color_fragment>', `#include <color_fragment>\nfloat kd=floor(vM.x+.5),ao=vM.z/255.,wet=nz(vB*13.),px=length(fwidth(vB)),strand=0.,near=smoothstep(.006,.0015,px),bead=kd<.5?smoothstep(.72,.8,nz(vB*vec3(190.,150.,190.))*.75+wet*.25)*near:0.;diffuseColor.rgb=pow(diffuseColor.rgb,vec3(2.2));if(vM.w>.5){float e=(vM.w/255.-.5)/14.;if(kd>.5&&kd<1.5)e+=(nz(vB*vec3(230.,40.,230.))-.5)*.007;if(e>0.)discard;}if(kd>1.5&&kd<2.5&&vM.w>.5){float e=(vM.w/255.-.5)/14.,id=floor(vM.y+.5),wide=step(7.5,id),k=cloth(vB,id-8.*wide),c=mix(.011,.023,wide),hem=clamp((e+c)/min(fwidth(e)+1e-5,.003)+1.,0.,1.);diffuseColor.rgb=mix(mix(diffuseColor.rgb,trim,min(k,1.)),vec3(1.,.62,.05),max(k-1.,0.));diffuseColor.rgb=mix(diffuseColor.rgb,trim,hem);}if(kd<.5)diffuseColor.rgb*=mix(vec3(.62,.36,.3),vec3(1.),ao)*(.93+.12*nz(vB*31.))*(1.+(nz(vB*260.)-.5)*.16*near);else diffuseColor.rgb*=mix(.4,1.,ao);if(kd>.5&&kd<1.5){strand=nz(vB*vec3(190.,26.,190.));diffuseColor.rgb*=mix(1.,.55+.9*strand,smoothstep(.02,.004,px));}`)
+      .replace('#include <color_fragment>', `if(vB.y>cut||cut<9.&&abs(vB.x)>.25)discard;\n#include <color_fragment>\nfloat kd=floor(vM.x+.5),ao=vM.z/255.,wet=nz(vB*13.),px=length(fwidth(vB)),strand=0.,near=smoothstep(.006,.0015,px),bead=kd<.5?smoothstep(.72,.8,nz(vB*vec3(190.,150.,190.))*.75+wet*.25)*near:0.;diffuseColor.rgb=pow(diffuseColor.rgb,vec3(2.2));if(vM.w>.5){float e=(vM.w/255.-.5)/14.;if(kd>.5&&kd<1.5)e+=(nz(vB*vec3(230.,40.,230.))-.5)*.007;if(e>0.)discard;}if(kd>1.5&&kd<2.5&&vM.w>.5){float e=(vM.w/255.-.5)/14.,id=floor(vM.y+.5),wide=step(7.5,id),k=cloth(vB,id-8.*wide),c=mix(.011,.023,wide),hem=clamp((e+c)/min(fwidth(e)+1e-5,.003)+1.,0.,1.);diffuseColor.rgb=mix(mix(diffuseColor.rgb,trim,min(k,1.)),vec3(1.,.62,.05),max(k-1.,0.));diffuseColor.rgb=mix(diffuseColor.rgb,trim,hem);}if(kd<.5)diffuseColor.rgb*=mix(vec3(.62,.36,.3),vec3(1.),ao)*(.93+.12*nz(vB*31.))*(1.+(nz(vB*260.)-.5)*.16*near);else diffuseColor.rgb*=mix(.4,1.,ao);if(kd>.5&&kd<1.5){strand=nz(vB*vec3(190.,26.,190.));diffuseColor.rgb*=mix(1.,.55+.9*strand,smoothstep(.02,.004,px));}`)
       .replace('#include <normal_fragment_maps>', `if(kd<.5&&px<.006)${BUMPY('(nz(vB*240.)*.35+bead)', '.0008*near')}if(kd>.5&&kd<1.5&&px<.012)${BUMPY('strand', '.0022*smoothstep(.01,.003,px)')}if(kd>1.5&&kd<2.5&&px<.006)${BUMPY('sin(vB.x*420.+vB.z*420.)*sin(vB.y*504.)', '.0009*smoothstep(.006,.002,px)')}`)
       .replace('#include <opaque_fragment>', `float rim=pow(1.-saturate(dot(normal,normalize(vViewPosition))),2.6);outgoingLight+=diffuseColor.rgb*(kd<.5?vec3(.3,.2,.17):vec3(kd<1.5?.5:kd<2.5||kd>5.5?.4:.12))*rim*ao;outgoingLight*=mix(.78,1.,ao);\n#include <opaque_fragment>`)
   }
@@ -63,7 +63,7 @@ export class Body {
     BONES.forEach((b, i) => { const up = b.up < 0 ? [0, 0, 0] : BONES[b.up].at; bones[i].position.set(b.at[0] - up[0], b.at[1] - up[1], b.at[2] - up[2]); if (b.up >= 0) bones[b.up].add(bones[i]) })
     this.id = who.id; this.tall = who.tall; this.root = new THREE.Group(); this.tilt = new THREE.Group(); this.root.add(this.tilt); this.tilt.add(bones[0]); bones[0].updateWorldMatrix(true, true)
     const mesh = new THREE.SkinnedMesh(cast[who.id], bodyMat(who.trim)); mesh.bind(new THREE.Skeleton(bones), new THREE.Matrix4()); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; this.tilt.add(mesh); this.tilt.scale.setScalar(this.tall)
-    this.bones = bones; this.dir = {}; this.vel = {}; this.y = .3; this.vy = 0; this.yaw = 0; this.q = BONES.map(Q); this.t = Math.random() * 9
+    this.cut = mesh.material.userData.cut; this.bones = bones; this.dir = {}; this.vel = {}; this.y = .3; this.vy = 0; this.yaw = 0; this.q = BONES.map(Q); this.t = Math.random() * 9
     for (const k of ['torso', 'head', ...LIMB.flatMap(([n]) => [n + 'R', n + 'L']), 'hair']) { this.dir[k] = V(0, 1, 0); this.vel[k] = V() }
     this.snap = true
   }
@@ -85,6 +85,8 @@ export class Body {
     BONES.forEach((b, i) => { this.bones[i].quaternion.copy(b.up < 0 ? q[0] : q[b.up].clone().invert().multiply(q[i])) })
     this.bones[0].position.set(0, this.y, 0); this.snap = false
   }
+  /** 第一人稱只畫一部分，影子還是全身：9 全身、1 腰部以下、-9 都不畫 */
+  part(n) { this.cut.value = n }
   /** 坐著時臀部離水面的高度 */
   get seat() { return this.y * this.tall }
   at(i, out = V()) { return this.bones[i].getWorldPosition(out) }
