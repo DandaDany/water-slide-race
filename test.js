@@ -3,6 +3,9 @@ import * as g from './docs/game.js'
 import * as T from './docs/tracks.js'
 import { race } from './sim.js'
 import { makeTilt } from './docs/tilt.js'
+import { CAST } from './docs/cast.js'
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
 
 // node test.js 全部跑；加上 track、rule、race 只跑那一部分，可以同時開三個
 const want = n => !process.argv[2] || process.argv[2] === n
@@ -30,6 +33,8 @@ if (want('track')) for (const id of [...Object.keys(T.WORLDS), 'surprise']) for 
   for (let l = 0; l < 5; l++) if (l !== e.k && l !== e.to) for (let i = 4; i < n - 3; i++) assert.ok(T.len(T.sub(T.add(L.top[i], [0, 1, 0], -L.r(i / n)), W.T.lanes[l].P[Math.round(e.a + i)])) > 1.4, `${id} ${seed} 腿撞到水道 ${l}`) }
 
 if (want('rule')) {
+  // 角色檔要和名單對得上，少一個人遊戲就開不起來
+  { const b = gunzipSync(readFileSync(new URL('docs/cast.bin', import.meta.url))), head = JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0))); assert.deepEqual(head.map(c => c.id), CAST.map(c => c.id)) }
 // ── 操控：傾斜到底、一直跳，都不會換水道
 for (const steer of [-1, 1]) for (const pose of ['sit', 'stand', 'lie']) for (const start of [20, 100, 160]) {
   const r = run(solo('candy', start), t => still({ steer: Math.sin(t * 9) > -.5 ? steer : -steer, jump: Math.floor(t * 3), pose }), 6)

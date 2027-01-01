@@ -39,7 +39,7 @@ function receive(m) {
   if (!known && (players.size >= MAX || !open)) return
   const used = new Set([...players.values()].filter(p => p.id !== m.id).map(p => p.look)), free = l => !used.has(l) && CAST.some(c => c.id === l)
   const look = open ? [m.look, known?.look, ...CAST.map(c => c.id)].find(l => l && free(l)) : known.look
-  players.set(m.id, { ...m, look, start: STARTS[m.start] ? m.start : 'steady', pov: !!m.pov, pose: m.pose === 'auto' || POSES[m.pose] ? m.pose : 'sit', seen: performance.now() })
+  players.set(m.id, { ...m, look, start: STARTS[m.start] ? m.start : 'steady', pose: m.pose === 'auto' || POSES[m.pose] ? m.pose : 'sit', seen: performance.now() })
 }
 const allReady = () => players.size && [...players.values()].every(p => p.ready)
 function unready() { for (const p of players.values()) p.ready = false }
@@ -111,7 +111,7 @@ function hud(v) {
 // ───────── 鏡頭 ─────────
 function chase(v, dt) {
   if (v.r.land && v.r.land !== v.land) { v.land = v.r.land; const k = (v.r.slam || 5) / 10; v.shake = max(v.shake, min(1.2, k * .7)); v.wet = min(1, max(v.wet, k)); if (k > .45) play('splash') } // 落水：鏡頭震一下、濺上水珠
-  const r = v.r, S = v.rv.S || game.spot(W, r), T = W.T, P = S.p, tall = v.cam.aspect < 1 ? 1.32 : 1.12, leg = r.carry?.kind === 'leg' && game.legOf(W, r.carry.e), free = r.hop || r.carry || r.sea || r.u < 9, wide = r.k === BOWL ? 1.25 : 1, surf = r.surf > W.t ? 1 : 0; let eye, look, up
+  const r = v.r, S = v.rv.S || game.spot(W, r), T = W.T, P = S.p, tall = v.cam.aspect < 1 ? 1.12 : .96, leg = r.carry?.kind === 'leg' && game.legOf(W, r.carry.e), free = r.hop || r.carry || r.sea || r.u < 9, wide = r.k === BOWL ? 1.25 : 1, surf = r.surf > W.t ? 1 : 0; let eye, look, up
   if (leg) { const q = (r.u - r.carry.e.a) / game.LEG, A = game.legSpot(leg, q - .1), B = game.legSpot(leg, q + .2), m = max(0, 1 - q / .1), n = max(0, (q - .8) / .2); eye = add(add(A.p, A.f, -6 * m * tall), A.n, 3.9 * tall); look = add(add(B.p, B.f, 10 * n), B.n, .4); up = unit(mix(A.n, [0, 1, 0], .5)) }
   else if (free || r.k === BOWL) { const ufo = r.carry?.kind === 'ufo'; eye = add(add(P, S.f, (ufo ? -10 : -6.9 * wide) * tall), S.n, ufo ? 1.6 : 3.4 * wide); look = add(add(P, S.f, 9), S.n, ufo ? 3.4 : .6); up = r.k === BOWL ? unit(mix(S.n, [0, 1, 0], .55)) : S.n } else { const A = frame(T, r.k, max(0, r.u - (6.4 + surf * 3) * tall)), B = frame(T, r.k, r.u + 10.5); eye = add(add(A.p, A.r, r.x * .8), A.n, (3.15 + surf * 2.3) * tall + r.y * .5); look = add(add(B.p, B.r, r.x * .7), B.n, .9 + r.y * .2); up = unit(mix(A.n, B.n, .35)) }
   // 大迴圈裡前方彎得很急：視線最多偏離選手約 17 度，選手才不會跑出畫面
@@ -119,12 +119,12 @@ function chase(v, dt) {
   // 直立的手機畫面很窄：左右最多偏一點點，人才不會跑到邊邊
   if (tall > 1 && !r.time) { const me = unit(sub(add(P, S.n, .9), eye)), to = unit(sub(look, eye)), side = unit(cross(to, up)), dx = me[0] * side[0] + me[1] * side[1] + me[2] * side[2]; if (abs(dx) > .1) look = add(eye, add(to, side, dx - .1 * Math.sign(dx)), 12) }
   if (r.time) { const a = r.after * .5; eye = add(add(P, [cos(a), 0, sin(a)], 7), [0, 1, 0], 3); look = add(P, [0, 1, 0], .8); up = [0, 1, 0] }
-  // 第一人稱：鏡頭裝在頭上，看得到自己的腿；飛走、被抓走和衝線時退回身後看
-  const own = players.get(r.id)?.pov && !leg && !r.sea && !r.time && r.carry?.kind !== 'ufo', low = own && ['sit', 'dizzy'].includes(v.rv.pose); v.rv.own = own; if (v.own !== own) { v.own = own; v.off = v.look = null }
+  // 平常都從背後看，只有特殊事件（水上摩托車）才把鏡頭裝到頭上變第一人稱
+  const own = r.gear?.type === 'jet' && !leg && !r.sea && !r.time && !r.carry, low = own && ['sit', 'dizzy'].includes(v.rv.pose); v.rv.own = own; if (v.own !== own) { v.own = own; v.off = v.look = null }
   v.part = low ? 1 : -9 // 鏡頭退到身後一點，才看得到腳和前面的風景。坐著只畫腿，站著或騎車只畫車和板子，不會被自己的背擋住
   if (own) { eye = add(add(P, S.f, low ? -1.05 : -.95), S.n, low ? 1.5 : 1.95); look = add(add(P, S.f, 9), S.n, -.3); if (!free && r.k !== BOWL) { const B = frame(T, r.k, r.u + 11); look = mix(look, add(add(B.p, B.r, r.x * .7), B.n, .5), .45) } up = r.k === BOWL ? unit(mix(S.n, [0, 1, 0], .3)) : S.n }
   const off = sub(eye, P), to = sub(look, P); v.off ??= off; v.look ??= to; const k = 1 - exp(-dt * (own ? 24 : free ? 7 : 15)); v.off = mix(v.off, off, k); v.look = mix(v.look, to, k); v.up.lerp(V(...up), 1 - exp(-dt * 13)).normalize(); v.shake *= exp(-dt * 6); v.wet *= exp(-dt * 2); if (v.wet < .05) v.wet = 0
-  const q = add(P, v.off), fast = clamp((r.v - 24) / 26, 0, 1), j = v.shake * .22 + fast * .008, t = W.t; v.cam.position.set(q[0] + sin(t * 71) * j, q[1] + sin(t * 83 + 1) * j, q[2] + sin(t * 67 + 2) * j); v.cam.up.copy(v.up); v.cam.lookAt(...add(P, v.look)); v.cam.rotateZ(-(r.steer || 0) * (own ? .1 : .045)); const fov = own ? (tall > 1.2 ? 76 : 68) + min(8, max(0, r.v - 10) * .25) : r.k === BOWL ? 64 : 64 + min(18, max(0, r.v - 10) * .5); v.cam.fov += ((r.time ? 55 : fov) - v.cam.fov) * min(1, dt * 4)
+  const q = add(P, v.off), fast = clamp((r.v - 24) / 26, 0, 1), j = v.shake * .22 + fast * .008, t = W.t; v.cam.position.set(q[0] + sin(t * 71) * j, q[1] + sin(t * 83 + 1) * j, q[2] + sin(t * 67 + 2) * j); v.cam.up.copy(v.up); v.cam.lookAt(...add(P, v.look)); v.cam.rotateZ(-(r.steer || 0) * (own ? .1 : .045)); const fov = own ? (tall > 1 ? 76 : 68) + min(8, max(0, r.v - 10) * .25) : r.k === BOWL ? 64 : 64 + min(18, max(0, r.v - 10) * .5); v.cam.fov += ((r.time ? 55 : fov) - v.cam.fov) * min(1, dt * 4)
   return [r.time ? 0 : fast * (own ? .03 : .05), r.time ? 0 : clamp((r.v - 36) / 30, 0, .5), r.dizzy > t || r.stun > t ? 1 : 0, v.wet]
 }
 /** 事件特寫：鏡頭離開選手，框住整個事件 */
@@ -193,8 +193,8 @@ function loop(now) {
 // ───────── 輸入與回報 ─────────
 function keys() { const me = players.get(KEY); if (me) { me.steer = (held.ArrowRight ? 1 : 0) - (held.ArrowLeft ? 1 : 0); me.aim = held.d ? 1 : held.a ? -1 : 0; me.seen = performance.now() } }
 addEventListener('pointerdown', wake); if (SOLO) addEventListener('keydown', wake); else addEventListener('keydown', e => {
-  wake(); const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (e.repeat) return; held[k] = true; const me = players.get(KEY), S = Object.keys(STARTS); if (k === ' ') { e.preventDefault(); if (!me) receive({ id: KEY, name: '鍵盤', look: 'hai', steer: 0, jump: 0, hop: 0, shake: 0, shoot: 0, dir: 1, aim: 0, pose: 'auto', start: 'steady', ready: false, pov: true }); else me.ready = !me.ready } if (!me) return
-  if (k === 'ArrowUp') me.jump++; if (k === 'x') me.shake++; if (k === 'v') me.pov = !me.pov; if (k === 'q') me.start = S[(S.indexOf(me.start) + 1) % 3]; if (k === 'c') me.look = CAST.map((_, i) => CAST[(CAST.findIndex(c => c.id === me.look) + 1 + i) % CAST.length].id).find(l => ![...players.values()].some(p => p.look === l)); if (k === 'z') { me.target = order.find(r => r.id !== KEY && !r.time)?.id; me.shoot++ }
+  wake(); const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (e.repeat) return; held[k] = true; const me = players.get(KEY), S = Object.keys(STARTS); if (k === ' ') { e.preventDefault(); if (!me) receive({ id: KEY, name: '鍵盤', look: 'hai', steer: 0, jump: 0, hop: 0, shake: 0, shoot: 0, dir: 1, aim: 0, pose: 'auto', start: 'steady', ready: false }); else me.ready = !me.ready } if (!me) return
+  if (k === 'ArrowUp') me.jump++; if (k === 'x') me.shake++; if (k === 'q') me.start = S[(S.indexOf(me.start) + 1) % 3]; if (k === 'c') me.look = CAST.map((_, i) => CAST[(CAST.findIndex(c => c.id === me.look) + 1 + i) % CAST.length].id).find(l => ![...players.values()].some(p => p.look === l)); if (k === 'z') { me.target = order.find(r => r.id !== KEY && !r.time)?.id; me.shoot++ }
 })
 addEventListener('keyup', e => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; held[k] = false; const me = players.get(KEY); if (me && (k === 'a' || k === 'd')) { me.dir = k === 'a' ? -1 : 1; me.hop++ } })
 if (!SOLO) { new EventSource('/events').onmessage = e => receive(JSON.parse(e.data)); fetch('/urls').then(r => r.json()).then(u => { $('touch').textContent = u.touchUrl }) }
