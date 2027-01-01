@@ -110,7 +110,7 @@ def diver(): # 假扮小鴨的潛水員，小鴨由程式疊在頭上
     return join('diver', *o)
 @item
 def foam(): # 泡泡堆，泡澡阿伯坐在裡面
-    g = Mat('suds'); v = g.cells(17, feature='SMOOTH_F1').ss(.45, .0); v2 = g.cells(48).ss(.5, .05); c = g.mix(v * .25 + v2 * .15 + .5, '#dbeef8', '#ffffff'); c = g.mix(g.noise(5).ss(.55, .75) * .18, c, '#f3c6ee'); c = g.mix((g.cavity(.12) * -1 + 1) * .7, c, '#8fc0dc'); g.bump(v, .012).bump(v2, .003).done(c, .3); o = [blob('fo', [ell((cos(i * 2.4) * (.3 + .021 * i), .05 + .16 * abs(sin(i * 1.7)), sin(i * 2.4) * (.3 + .021 * i)), .13 + .09 * abs(sin(i * 3.1))) for i in range(48)], g, .035, 2, 2600)]
+    g = Mat('suds'); v = g.cells(17, feature='SMOOTH_F1').ss(.45, .0); v2 = g.cells(48).ss(.5, .05); c = g.mix(v * .25 + v2 * .15 + .5, '#dbeef8', '#ffffff'); c = g.mix(g.noise(5).ss(.55, .75) * .18, c, '#f3c6ee'); c = g.mix((g.cavity(.12) * -1 + 1) * .7, c, '#8fc0dc'); g.bump(v, .005).bump(v2, .002).done(c, .42); o = [blob('fo', [ell((cos(i * 2.4) * (.3 + .021 * i), .04 + .1 * abs(sin(i * 1.7)), sin(i * 2.4) * (.3 + .021 * i)), (.17 + .07 * abs(sin(i * 3.1)), .12 + .07 * abs(sin(i * 3.1)), .17)) for i in range(48)] + [ell((cos(i * 2.4) * q, .12 + .13 * abs(sin(i * 1.3)) * (1.35 - q), sin(i * 2.4) * q), .035 + .045 * abs(sin(i * 5.3)) ** 2) for i in range(210) for q in (.24 + .0725 * i ** .5,)], g, .024, 1, 4200, lambda x, y, z: .006 * nz(x, y, z, 9))]
     f = vinyl('bub', '#e6f7ff', '#a8d8f0', .03); o += [obj('bb', *sphere(r, 14, 9), f, [], (cos(a) * q, h, sin(a) * q)) for a, q, h, r in ((.3, .9, .3, .07), (1.9, 1.1, .26, .05), (3.3, .8, .36, .085), (4.6, 1.2, .22, .06), (5.5, .7, .4, .045))]; return join('foam', *o)
 @item
 def cap(): # 浴帽

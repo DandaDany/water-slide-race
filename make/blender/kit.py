@@ -190,6 +190,18 @@ def bake(objs, size, tag, out, samples=8):
         size_ = a.shape[0]
         q = bpy.data.images.new(f'{tag}-{name}', size_, size_, alpha=False, is_data=data); q.pixels.foreach_set(np.dstack([np.clip(a, 0, 1), np.ones((size_, size_))]).astype(np.float32).ravel()); q.filepath_raw = f'{out}/{tag}-{name}.png'; q.file_format = 'PNG'; q.save(); return q
     return keep('color', enc(base), False), keep('normal', nor, True), keep('orm', np.dstack([ao, rough, metal]), True)
+# ───────── 常用材質 ─────────
+def flat(name, c, d=None, rough=.35, metal=0., cav=.06): g = Mat(name); b = g.mix(g.noise(4) * .6, c, d or c); b = g.mix((g.cavity(cav) * -1 + 1) * .85, b, '#0c0806'); return g.bump(g.noise(40, detail=3), .002).done(b, g.noise(9) * .15 + rough, metal)
+def wood(name, c, d, k=(1, 1, .12), plank=None, axis='y', paint=None): # 一片一片的木板，接縫有釘子
+    g = Mat(name); gr = g.noise(14, detail=6, rough=.65, warp=.4, stretch=k); b = g.mix(gr.ss(.25, .8), d, c)
+    if plank:
+        q = {'x': g.x, 'y': g.y, 'z': g.z}[axis] / plank; f = (q % 1. - .5).abs(); gap = f.ss(.44, .48); idn = (q.floor() * 12.9898).sin() * 43758.5; tone = (idn % 1.); b = g.mix(tone * .45, b, d); along = (g.z if axis != 'z' else g.x) * .55 + tone * 3; end = ((along % 1.) - .5).abs().ss(.485, .495); gap = gap.max(end); nail = ((((along % 1.) - .5).abs() - .465) ** 2 * 3.3 + ((f - .25) * plank) ** 2) ** .5; b = g.mix(gap, b, '#120a06'); b = g.mix(nail.ss(.022, .014), b, '#2c2a2c'); g.bump(gap * -1, .035)
+    if paint: p = g.noise(3.5, detail=7, rough=.7); b = g.mix(p.ss(.3, .44), b, paint)
+    w = g.edge(.03); b = g.mix(w * .55, b, '#c89a62'); b = g.mix((g.cavity(.25) * -1 + 1) * .9, b, '#0e0704'); g.bump(gr, .012).done(b, gr * .25 + .5); return g
+def cloth(name, f, rough=.8, weave=.004): g = Mat(name); w = (g.lx * 90).sin() * (g.ly * 90).sin(); fold = g.noise(1.3, warp=1.5, stretch=(1, .35, 1)); b = f(g); b = g.mix(g.noise(2.2, detail=7).ss(.5, .75) * .35, b, '#4a3420'); b = g.mix((g.cavity(.3) * -1 + 1) * .5, b, '#1a100c'); g.bump(fold, .1).bump(w, weave).done(b, rough); return g
+def rope(a, b, r, mat, n=6, sag=0.): a, b = Vector(a), Vector(b); return obj('rp', *pipe([tuple(a.lerp(b, t) - Vector((0, sag * 4 * t * (1 - t), 0))) for t in (i / 6 * 1. for i in range(7))], r, n), mat)
+
+# ───────── 輸出 ─────────
 def final(name, maps, double=False):
     m = bpy.data.materials.new(name); m.use_nodes = True; m.use_backface_culling = not double; nt = m.node_tree; nt.nodes.clear(); N = lambda t: nt.nodes.new('ShaderNode' + t); L = nt.links.new
     o, p = N('OutputMaterial'), N('BsdfPrincipled'); L(p.outputs[0], o.inputs[0]); c, n, r = [N('TexImage') for _ in range(3)]; c.image, n.image, r.image = maps; L(c.outputs[0], p.inputs['Base Color']); k = N('NormalMap'); L(n.outputs[0], k.inputs['Color']); L(k.outputs[0], p.inputs['Normal'])

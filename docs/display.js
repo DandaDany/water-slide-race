@@ -5,7 +5,7 @@ import { loadCast, Body, CAST } from './body.js'
 import { loadBeasts, BEAST, fur } from './beast.js'
 import { KIT, loadKit, loadSkin } from './kit.js'
 import { Lens } from './lens.js'
-import { loadPhoto, use, warm } from './photo.js'
+import { loadPhoto, use, warm, LAYERS } from './photo.js'
 import { waterMaps } from './land.js'
 import { RiderView, Items, Happening, Drops, Aim, Kicks, Prey, Hug, shape } from './show.js'
 import * as game from './game.js'
@@ -276,7 +276,7 @@ window.dev = { finale, lens, get dressed() { return dressed }, get made() { retu
 
 // 選角畫面先出來，下載、建場景、編譯都在背後做，進度顯示在開始按鈕上
 async function boot() {
-  const get = (p, n) => p.then(v => (made += n, v)); show('lobby');[cast] = await Promise.all([get(loadCast(), 25), get(loadBeasts(), 8), get(loadPhoto(), 12), get(loadKit('items'), 4), get(loadKit('beach'), 4), get(loadKit('events'), 4), get(loadSkin(), 1), get(loadKit('flags'), 1)]); await nap(20); prepare(); load(stages[0], 1 + floor(random() * 90000)); made = 60
+  const get = (p, n) => p.then(v => (made += n, v)); show('lobby');[cast] = await Promise.all([get(loadCast(), 25), get(loadBeasts(), 8), get(loadPhoto(), 12), get(loadKit('items'), 4), get(loadKit('beach'), 4), get(loadKit('events'), 4), get(loadKit('scene'), 1), ...Object.keys(LAYERS).map(n => loadKit(n)), get(loadSkin(), 1), get(loadKit('flags'), 1)]); await nap(20); prepare(); load(stages[0], 1 + floor(random() * 90000)); made = 60
   for (const a = performance.now(); baked !== world || dressed !== world && performance.now() - a < 45000;) await nap(60)
   made = 100; go('lobby'); requestAnimationFrame(now => { prev = now; loop(now) })
 }

@@ -1,6 +1,7 @@
 // 實拍素材（Poly Haven，CC0）：掃描材質疊成一疊貼圖、天空 HDRI、樹葉、岩石。打包方式見 make/photo.py、make/rocks.mjs
 import * as THREE from 'three'
 import { U } from './world.js'
+import { LAND, KELP } from './kit.js'
 /** 每個世界用到的材質，順序就是貼圖的層：0 地面 1 第二種地面 2 路邊 3 岩壁 4 岩石模型 5 滑道 6 樹皮 7 金屬 */
 export const LAYERS = {
   candy: ['grass', 'moss', 'sand', 'crag', 'rockB', 'bamboo', 'palm', 'rust'], sunset: ['mesa', 'sand', 'sand', 'cliff', 'rockC', 'plank', 'palm', 'rust'],
@@ -12,8 +13,8 @@ export const PHOTO = `uniform sampler2DArray pA,pB;vec3 pc(vec2 u,float l){vec3 
 vec3 lean(vec2 uv,vec2 n){vec3 p=-vViewPosition,a=dFdx(p),b=dFdy(p);vec2 c=dFdx(uv),d=dFdy(uv);float e=c.x*d.y-c.y*d.x;if(abs(e)<1e-14)return vec3(0.);float s=sign(e);vec3 T=(a*d.y-b*c.y)*s,B=(b*c.x-a*d.x)*s;return T*n.x*inversesqrt(max(dot(T,T),1e-20))+B*n.y*inversesqrt(max(dot(B,B),1e-20));}
 vec3 bend(vec3 N,vec2 uv,vec2 n){return normalize(N+lean(uv,n));}
 vec2 sink(vec2 uv,float h){vec3 p=-vViewPosition,a=dFdx(p),b=dFdy(p),N=normalize(cross(a,b)),V=normalize(vViewPosition),O=(N*dot(V,N)-V)/max(abs(dot(V,N)),.3)*h*.75,x=cross(b,N),y=cross(N,a);return dFdx(uv)*dot(O,x)/max(abs(dot(a,x)),1e-12)*sign(dot(a,x))+dFdy(uv)*dot(O,y)/max(abs(dot(b,y)),1e-12)*sign(dot(b,y));}`
-const blobs = new Map(), fetchBlob = n => { if (!blobs.has(n)) blobs.set(n, fetch(`photo/${n}.webp`).then(r => r.ok ? r.blob() : Promise.reject(Error(n + ' ' + r.status))).catch(e => { blobs.delete(n); throw e })); return blobs.get(n) }
-const files = look => [...new Set(LAYERS[look])].flatMap(n => [n, n + '-n']).concat(SKY[look] || [])
+const blobs = new Map(), fetchBlob = n => { if (!blobs.has(n)) blobs.set(n, fetch(`${n.includes('/') ? n : 'photo/' + n}.webp`).then(r => r.ok ? r.blob() : Promise.reject(Error(n + ' ' + r.status))).catch(e => { blobs.delete(n); throw e })); return blobs.get(n) }
+const PACK = look => ['color', 'normal', 'orm'].map(n => `kit/${look}-${n}`), files = look => [...new Set(LAYERS[look])].flatMap(n => [n, n + '-n']).concat(SKY[look] || [], PACK(look))
 /** 先把下一關的檔案抓好 */
 export const warm = look => { for (const f of files(look)) fetchBlob(f).catch(() => {}) }
 const bitmap = async (n, size) => createImageBitmap(await fetchBlob(n), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...size ? { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' } : {} })
@@ -30,7 +31,9 @@ export async function use(look, renderer, again) {
   if (now === look && !again) return; now = look; const L = LAYERS[look], from = {}
   const draw = (rt, layer, image, mode, last) => { const t = tex(image), was = renderer.getRenderTarget(), m = quad.material.uniforms; m.a.value = t; m.mode.value = mode; rt.texture.mipmapsAutoUpdate = last; renderer.setRenderTarget(rt, layer); renderer.render(quad, cam); renderer.setRenderTarget(was); t.dispose() }
   const sky = SKY[look] && bitmap(SKY[look]).then(b => { if (now !== look) return; U.skyT.value?.dispose(); U.skyT.value = tex(b, { wrapS: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }) })
-  await Promise.all(L.map(async (n, i) => { const [a, b] = await (from[n] ??= Promise.all([bitmap(n, SIZE), bitmap(n + '-n', SIZE * 2)])); if (now !== look) return; draw(A, i, a, 0, true); draw(B, i, b, 1, true) })); await sky
+  const pack = Promise.all(PACK(look).map((n, i) => bitmap(n, document.body.dataset.weak && !i ? 1024 : 0))).then(all => { if (now !== look) return // 這個世界的風景模型圖集
+    for (const [i, b] of all.entries()) { const t = tex(b, { wrapS: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4, colorSpace: i ? '' : THREE.SRGBColorSpace }), was = LAND[['map', 'normalMap', 'roughnessMap'][i]]; renderer.initTexture(t); b.close(); was.dispose(); for (const m of [LAND, KELP]) if (i === 2) m.metalnessMap = m.roughnessMap = t; else m[i ? 'normalMap' : 'map'] = t } })
+  await Promise.all(L.map(async (n, i) => { const [a, b] = await (from[n] ??= Promise.all([bitmap(n, SIZE), bitmap(n + '-n', SIZE * 2)])); if (now !== look) return; draw(A, i, a, 0, true); draw(B, i, b, 1, true) })); await sky; await pack
   for (const n in from) for (const b of await from[n]) b.close()
 }
 export const ROCK = {}; let flora

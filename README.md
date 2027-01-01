@@ -38,12 +38,18 @@ npm start
 
 - `docs/`：整個遊戲，GitHub Pages 直接發布這個資料夾。`index.html` 是單人版，`party.html` 是大螢幕，`phone.html` 是手把。
 - `docs/game.js` 規則、`tracks.js` 賽道、`world.js` 場景與水道、`land.js` 地形與植物、`show.js` 動畫與水花、`body.js` 角色動作、`beast.js` 水豚和毛、`kit.js` 載入 Blender 模型、`lens.js` 鏡頭效果（景深、動態模糊、反射、抗鋸齒、調色）、`photo.js` 載入實拍材質、`pad.js` 手機操作。
-- `docs/kit/`：在 Blender 做好、烘好貼圖的模型（GLB）。`items` 道具和武器、`flags` 旗子、`beach` 障礙物和水上摩托車、`events` 特殊事件、`arm-*` 章魚腳的皮。
+- `docs/kit/`：在 Blender 做好、烘好貼圖的模型（GLB）。`items` 道具和武器、`flags` 旗子、`beach` 障礙物和水上摩托車、`events` 特殊事件、`scene` 支柱和起點終點、`candy` `sunset` `sky` `ocean` 四個世界的風景（貼圖另外放在同名的 webp，一次只載一個世界）、`arm-*` 章魚腳的皮。
 - `make/`：產生模型的程式。角色 `node make/cast.mjs`，水豚 `node make/beast.mjs`，實拍素材 `make/photo.py` 和 `make/rocks.mjs`。
 - `make/blender/`：用程式控制 Blender 建模（Blender 5.3，不用開視窗）。最後加 `shots` 只拍照看造型，不烘焙：
 
 ```bash
 blender -b --factory-startup -P make/blender/events.py -- 輸出資料夾 2048
+```
+
+風景一次烘一包（`scene` 用 1024，四個世界用 2048）：
+
+```bash
+blender -b --factory-startup -P make/blender/scene.py -- 輸出資料夾 2048 ocean
 ```
 
 - `npm test` 跑規則測試；`node sim.js` 看各種打法的勝率。
