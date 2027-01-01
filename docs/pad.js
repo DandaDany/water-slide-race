@@ -6,7 +6,7 @@ const SOLO = document.body.dataset.mode === 'solo', $ = id => document.getElemen
 const store = (k, v) => { try { return v === undefined ? sessionStorage.getItem(k) : sessionStorage.setItem(k, v) } catch { return null } }
 const id = store('id') || Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('')
 store('id', id)
-const input = { id, name: '', look: store('look') || CAST[Math.random() * CAST.length | 0].id, steer: 0, jump: 0, hop: 0, dir: 1, shake: 0, pose: 'auto', start: 'steady', ready: false, pov: store('pov') === '1' }
+const input = { id, name: '', look: store('look') || CAST[Math.random() * CAST.length | 0].id, steer: 0, jump: 0, hop: 0, dir: 1, shake: 0, pose: 'auto', start: 'steady', ready: false, pov: store('pov') !== '0' }
 let motion = false, roll = 0, zero = 0, flip = 1, events = -1, phase = '', me = null, alerted = '', kicked = 0, lastShake = 0, tick = 0, force = store('force') || '中'
 if (!SOLO) $('name').value = store('name') || ''
 
