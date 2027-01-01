@@ -33,8 +33,8 @@ npm start
 ## 檔案
 
 - `docs/`：整個遊戲，GitHub Pages 直接發布這個資料夾。`index.html` 是單人版，`party.html` 是大螢幕，`phone.html` 是手把。
-- `docs/game.js` 規則、`tracks.js` 賽道、`world.js` 場景與水道、`land.js` 地形與植物、`show.js` 動畫與水花、`body.js` 角色動作、`beast.js` 動物和毛、`pad.js` 手機操作。
-- `make/`：產生模型的程式。改角色執行 `node make/cast.mjs`，改動物執行 `node make/beast.mjs`。
+- `docs/game.js` 規則、`tracks.js` 賽道、`world.js` 場景與水道、`land.js` 地形與植物、`show.js` 動畫與水花、`body.js` 角色動作、`beast.js` 動物和毛、`lens.js` 鏡頭效果（景深、動態模糊、反射、抗鋸齒、調色）、`photo.js` 載入實拍材質、`pad.js` 手機操作。
+- `make/`：產生模型的程式。改角色執行 `node make/cast.mjs`，改動物執行 `node make/beast.mjs`。`make/photo.py` 和 `make/rocks.mjs` 把實拍素材打包到 `docs/photo/`。
 - `npm test` 跑規則測試；`node sim.js` 看各種打法的勝率。
 
-3D 引擎是 [three.js](https://threejs.org)（MIT 授權，見 `docs/vendor/three-LICENSE.txt`）。
+3D 引擎是 [three.js](https://threejs.org)（MIT 授權，見 `docs/vendor/three-LICENSE.txt`）。天空、地面、岩石、木板等實拍材質來自 [Poly Haven](https://polyhaven.com)（CC0，可自由使用）。

@@ -1,6 +1,7 @@
 // 角色：讀取雕好的模型，用彈簧帶動骨架，動作才會軟軟的
 import * as THREE from 'three'
 import { BONES, CAST } from './cast.js'
+import { airy } from './world.js'
 export { CAST }
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), UP = V(0, 1, 0), { min, max, sin, cos, exp, abs } = Math
 
@@ -29,7 +30,7 @@ float b=p.y/.085,i=floor(b);vec2 q=vec2(fract(a/.75+i*.5)-.5,fract(b)-.5);float 
 function bodyMat(trim) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: .9 }); Object.assign(m.userData, { cut: { value: 9 }, belly: { value: 0 }, pump: { value: 0 }, cold: { value: 0 } })
   m.onBeforeCompile = s => {
-    s.uniforms.trim = { value: new THREE.Color(trim) }; for (const k in m.userData) s.uniforms[k] = m.userData[k]
+    airy(s); s.uniforms.trim = { value: new THREE.Color(trim) }; for (const k in m.userData) s.uniforms[k] = m.userData[k]
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mat;varying vec4 vM;varying vec3 vB;uniform float belly,pump;').replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
 vec3 bd=position-vec3(0.,1.05,.05);float bl=belly*exp(-pow(length(bd*vec3(.9,1.05,1.))/.25,2.5))*mix(.62,1.,smoothstep(.13,-.05,position.z));bd=normalize(bd+vec3(0.,0.,-.03));objectNormal=normalize(mix(objectNormal,bd,min(1.,bl*1.2)));float pp=pump*max(smoothstep(.16,.27,abs(position.x))*smoothstep(.66,.5,abs(position.x)),exp(-pow(distance(position,vec3(0.,1.24,-.02))/.17,4.))*.7);`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvM=mat;vB=position;transformed+=bd*bl*.37+objectNormal*pp*.1;')
     // 種類：0 皮膚（帶水光）1 頭髮 2 布 3 亮面 4 金屬 5 橡膠 6 花瓣
@@ -103,5 +104,5 @@ export class Body {
   /** 坐著時臀部離水面的高度 */
   get seat() { return this.y * this.tall }
   at(i, out = V()) { return this.bones[i].getWorldPosition(out) }
-  dispose() { this.root.removeFromParent(); this.root.traverse(o => o.isMesh && o.material.dispose()) }
+  dispose() { this.root.removeFromParent(); this.root.traverse(o => o.isMesh && (o.material.dispose(), o.skeleton?.dispose())) }
 }

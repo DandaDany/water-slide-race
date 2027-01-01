@@ -29,8 +29,8 @@ function certificate() {
 }
 
 // 網頁都在 docs/（GitHub Pages 用的也是同一份）。只收單純的檔名，擋掉 .. 跳出資料夾
-const TYPE = { js: 'text/javascript', html: 'text/html', css: 'text/css', bin: 'application/octet-stream', jpg: 'image/jpeg', png: 'image/png', json: 'application/json' }, PAGE = { '/': 'docs/party.html', '/phone': 'docs/phone.html', '/play': 'docs/index.html', '/cast': 'make/cast.html' }
-const find = path => { if (PAGE[path]) return [PAGE[path], 'text/html']; const m = path.match(/^\/((?:vendor\/)?[\w.-]+\.(\w+))$/); return m && TYPE[m[2]] ? [`docs/${m[1]}`, TYPE[m[2]]] : /^\/jsm(\/\w+)+\.js$/.test(path) && [`node_modules/three/examples${path}`, TYPE.js] }
+const TYPE = { js: 'text/javascript', html: 'text/html', css: 'text/css', bin: 'application/octet-stream', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', json: 'application/json' }, PAGE = { '/': 'docs/party.html', '/phone': 'docs/phone.html', '/play': 'docs/index.html', '/cast': 'make/cast.html' }
+const find = path => { if (PAGE[path]) return [PAGE[path], 'text/html']; const m = path.match(/^\/((?:(?:vendor|photo)\/)?[\w.-]+\.(\w+))$/); return m && TYPE[m[2]] ? [`docs/${m[1]}`, TYPE[m[2]]] : /^\/jsm(\/\w+)+\.js$/.test(path) && [`node_modules/three/examples${path}`, TYPE.js] }
 const qr = await QRCode.toString(phoneUrl, { type: 'svg', margin: 1 })
 
 let screen = null, state = { phase: 'offline', players: {} }
