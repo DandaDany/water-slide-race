@@ -72,6 +72,19 @@ assert.deepEqual(Object.keys(seen).sort(), ['edge', 'far', 'ok', 'sea'], '四種
 // 從上面掉下來會把人壓扁
 { const W = solo('sunset', 40, { y: 2.2, vy: -2, air: true, flew: true }), y = foe(W, { u: W.base + 40.3 }); run(W, still(), .4); assert.ok(y.flat > 0 && W.riders[0].stats.squash === 1, '壓扁') }
 
+// ── 武器：打中人、拿到武器升一級，特技算半級，摔倒降一級；最高級是三顆水球
+{ const W = solo(), r = W.riders[0], give = type => { thing(W, null, 2, r.u - W.base + 4, 0); W.items.at(-1).type = type; run(W, still(), .4) }, lv = []; for (let i = 0; i < 4; i++) { give('arm'); lv.push(r.arm) } assert.deepEqual(lv, [2, 3, 4, 5]); assert.equal(r.balls, g.BALLS)
+  r.balls = 1; give('arm'); assert.equal(r.balls, g.BALLS, '已經有水球就補滿'); thing(W, 'duck', 2, r.u - W.base + 6); run(W, still(), 1); assert.ok(r.arm === 4 && !r.balls, '撞到障礙降一級'); r.arm = 1; give('pail'); assert.ok(r.arm === 5 && r.balls === g.BALLS, '水球桶直接到頂'); give('ring'); r.safe = 0; thing(W, 'duck', 2, r.u - W.base + 6); run(W, still(), 1); assert.ok(r.arm === 5 && !r.ring, '游泳圈擋住就不降級') }
+{ const W = solo('sunset', 40, { arm: 4 }), y = foe(W, { u: W.base + 45, arm: 3 }); run(W, (t, r) => still({ punch: +(r.id === 'me' && t > .05) }), .5); assert.ok(y.ko && y.ko.kind === 'oar' && y.arm === 2 && W.riders[0].arm === 5, '船槳打得比較遠；打中升級，被打降級'); const V = solo('sunset', 40); foe(V, { u: V.base + 45 }); run(V, still(), .1); assert.equal(V.riders[0].foe, null, '空手搆不到') }
+// 丟水球：鎖定前面的人才丟得出去；跳起來躲得掉；丟完變回船槳
+{ const toss = (dodge, v = 27) => { const W = solo('sunset', 40, { arm: 5, balls: 1, v }), y = foe(W, { u: W.base + 62, v: v - 1 }); let lock = 0; run(W, (t, r) => { lock ||= W.riders[0].lock ? t : 0; return r.id === 'me' ? still({ hop: +(lock && t > lock + .1), dir: 1 }) : still({ pose: 'stand', jump: +(dodge && W.shots.length > 0 && t > W.shots[0].t + W.shots[0].for - .25) }) }, 1.6); return [W.riders[0], y, W] }
+  { const [r, y] = toss(false); assert.ok(r.stats.snipes === 1 && r.stats.kos === 1 && y.stats.knocked === 1, '水球丟中'); assert.ok(r.k === 2 && !r.hop, '鎖定時甩手機是丟，不會換水道'); assert.ok(r.arm === 4 && !r.balls, '丟完變回船槳') }
+  { const [r, y] = toss(true); assert.ok(!r.stats.snipes && !y.stats.knocked, '跳起來躲過') } }
+// 特技：騰空時往上翻，轉完才落水就有獎勵，轉到一半落水會摔
+{ const fly = (y, vy) => { const W = solo('sunset', 40, { y, vy, air: true, flew: true, arm: 2, stam: 20 }); run(W, t => still({ jump: +(t > .04), pose: 'auto' }), 1.5); return W.riders[0] }, a = fly(2, 7), b = fly(1.6, 1); assert.ok(a.stats.tricks === 1 && a.arm === 2 && a.xp === .5 && a.stam > 45, `特技成功 ${JSON.stringify(a.stats)}`); assert.ok(b.stats.flops === 1 && b.arm === 1, '太晚翻就摔') }
+// 騰空剩多久要估得準，畫面才能提示現在翻來不來得及
+{ let n = 0, bad = 0; for (let s = 1; s < 11; s++) { const W = race(ALL[s % 5], s, [0, 1, 2, 3].map(() => ({ start: 'stand', skill: 1 }))); for (const r of W.riders) { n += r.stats.tricks + r.stats.flops; bad += r.stats.flops } } assert.ok(n > 60 && bad / n < .2, `看提示翻的失敗率 ${bad}/${n}`) }
+
 // ── 姿勢與障礙
 const hits = (type, input, x = 0) => { const W = solo('sunset'); thing(W, type, 2, 80, x, { w: 1.15 }); return run(W, input, 2.2).stats.hits }
 assert.equal(hits('log', still({ pose: 'lie' })), 1)
@@ -79,8 +92,8 @@ assert.equal(hits('log', t => still({ jump: +(t > 1.45) })), 0, '坐著能跳過
 assert.equal(hits('duck', still({ steer: -.3 }), .5), 0, '障礙偏右，往左傾一點就閃得過'); assert.equal(hits('uncle', still({ steer: 1 })), 1, '阿伯擋住整條，只能跳'); assert.equal(hits('uncle', t => still({ pose: 'auto', jump: +(t > 1.35) })), 0, '跳得過阿伯')
 assert.equal(hits('diver', t => still({ jump: +(t > 1.4) })), 1, '潛水員跳不過'); assert.equal(hits('diver', still({ steer: 1 }), -.4), 0)
 { const W = solo('sunset'); thing(W, 'puffer', 2, 80); let top = 0; run(W, () => { top = Math.max(top, W.riders[0].y); return still() }, 2.4); assert.ok(top > 2.5, `河豚把人彈起來 ${top}`) }
-// 手機沒有姿勢鍵：不動會躺平，一動就坐起來，跳和換道自動站起來
-{ const W = solo(), auto = o => still({ pose: 'auto', ...o }); assert.equal(run(W, auto(), 1.5).pose, 'lie'); assert.equal(run(W, auto({ steer: .5 }), .1).pose, 'sit'); run(W, auto(), 1.5); run(W, auto({ jump: 1 }), .1); assert.ok(W.riders[0].air && W.riders[0].vy > 6, '躺著也能直接跳') }
+// 手機沒有姿勢鍵：平常坐著，衝刺躺平，跳和換道自動站起來
+{ const W = solo(), auto = o => still({ pose: 'auto', ...o }); assert.equal(run(W, auto(), 1.5).pose, 'sit'); assert.equal(run(W, auto({ dash: true }), .2).pose, 'lie', '手機放平就躺下來衝'); run(W, auto({ dash: true, jump: 1 }), .1); assert.ok(W.riders[0].air && W.riders[0].vy > 6, '躺著也能直接跳') }
 // 障礙密度：開放式水道每條平均至少隔 80 公尺才一個；偏一邊的一定留路，擋住整條的一定跳得過
 for (const id of ALL) for (const N of [4, 5]) { const W = g.makeStage(id, 7, [], N), bad = W.items.filter(i => !i.supply && i.k < T.HUB && !T.curlAt(W.T, i.k, i.u)); assert.ok(W.T.end * N / bad.length > 80, `${id} 障礙太密`); assert.ok(bad.every(i => Math.abs(i.x) >= .4 || i.type === 'crab' || g.HAZARD[i.type].h < 2)); assert.ok(new Set(W.items.filter(i => !i.supply).map(i => i.type)).size > 7, '障礙種類夠多') }
 { const W = solo(); thing(W, 'kid', 2, 70); let r = run(W, still(), 2); assert.ok(r.stuck); foe(W, { u: r.u + 20 }); r = run(W, t => still({ shake: Math.floor(t * 6) }), 1.6); assert.equal(r.stuck, null, '搖手機能甩開'); run(W, still(), 1); assert.equal(W.riders[1].stuck?.type, 'kid', '小孩飛到前面的人身上') }
@@ -89,10 +102,10 @@ for (const id of ALL) for (const N of [4, 5]) { const W = g.makeStage(id, 7, [],
 { const W = solo(); thing(W, 'capy', 2, 60); let r = run(W, still(), 1.4); assert.ok(r.capy && !r.stats.hits, '抱住水豚'); r = run(W, still(), g.HUG); assert.ok(!r.capy && r.pal); W.items = []; const at = r.u - W.base + 15; thing(W, 'duck', r.k, at); r = run(W, still(), 1.2); assert.ok(!r.pal && !r.stats.hits, '水豚擋一次') }
 
 // ── 補給：有人在旁邊遞，要靠過去才拿得到；體力越高越快；落後的人比較容易遇到好東西
-{ const take = steer => { const W = solo(); thing(W, null, 2, 80, 1.25, { side: 1 }); W.items[0].type = 'dog'; return run(W, still({ steer, pose: 'auto' }), 2.2) }; assert.equal(take(0).stats.food, 0, '不靠過去拿不到'); assert.equal(take(-1).stats.food, 0); { const r = take(.9); assert.equal(r.stats.food, 1); assert.ok(r.look2.fat > 0, '吃熱狗肚子會鼓起來'); assert.equal(r.stuck, null) } }
-{ const W = solo('sunset', 0), z = W.T.merges[0], r = W.riders[0]; r.u = z.from + 20; r.k = T.HUB; r.x = z.at(r.u + 20).h - .75; W.items.push({ id: 0, type: 'dog', k: T.HUB, u: r.u + 20, x: r.x - .3, side: 1, gone: 0, supply: true }); run(W, still({ steer: 1 }), 1.2); assert.equal(r.stuck?.type, 'mate', '靠太近會把遞東西的人拉下水') }
-{ const a = run(solo('sunset', 40, { stam: 100 }), still(), 4).u, b = run(solo('sunset', 40, { stam: 5 }), still(), 4).u; assert.ok(a > b + 4, '體力影響速度') }
-{ const good = behind => { let n = 0; const W = solo(), at = W.riders[0]; for (let i = 0; i < 300; i++) { W.riders = [{ ...at, n: null, look2: {}, stats: { ...at.stats } }, g.makeRider('x', 'x', 'lie', 1, { u: behind ? 1400 : 20 })]; W.items = []; thing(W, null, 2, 70); g.tick(W, () => still(), 1 / 60); n += ['surf', 'float', 'energy', 'dog'].includes(W.items[0].type) } return n }; assert.ok(good(true) > good(false) * 1.6, '落後者補給較好') }
+{ const take = steer => { const W = solo(); thing(W, null, 2, 80, 1.25, { side: 1 }); W.items[0].type = 'energy'; return run(W, still({ steer, pose: 'auto' }), 2.2) }; assert.equal(take(0).stats.food, 0, '不靠過去拿不到'); assert.equal(take(-1).stats.food, 0); { const r = take(.9); assert.equal(r.stats.food, 1); assert.ok(r.stam > 90 && r.look2.pump > 0, '喝了體力補滿、肌肉鼓起來'); assert.equal(r.stuck, null) } }
+{ const W = solo('sunset', 0), z = W.T.merges[0], r = W.riders[0]; r.u = z.from + 20; r.k = T.HUB; r.x = z.at(r.u + 20).h - .75; W.items.push({ id: 0, type: 'energy', k: T.HUB, u: r.u + 20, x: r.x - .3, side: 1, gone: 0, supply: true }); run(W, still({ steer: 1 }), 1.2); assert.equal(r.stuck?.type, 'mate', '靠太近會把遞東西的人拉下水') }
+{ const go = dash => run(solo('sunset', 40, { stam: 100 }), still({ pose: 'auto', dash }), 3), a = go(true), b = go(false); assert.ok(a.u > b.u + 8 && a.stam < 40, `衝刺比較快也燒體力 ${a.u - b.u} ${a.stam}`); const c = run(solo('sunset', 40, { stam: 100 }), still({ pose: 'auto', dash: true }), 6); assert.ok(c.stam < 15, '燒光就不能一直衝') }
+{ const good = behind => { let n = 0; const W = solo(), at = W.riders[0]; for (let i = 0; i < 300; i++) { W.riders = [{ ...at, n: null, look2: {}, stats: { ...at.stats } }, g.makeRider('x', 'x', 'lie', 1, { u: behind ? 1400 : 20 })]; W.items = []; thing(W, null, 2, 70); g.tick(W, () => still(), 1 / 60); n += ['surf', 'pail'].includes(W.items[0].type) } return n }; assert.ok(good(true) > good(false) * 1.6, '落後者補給較好') }
 
 // ── 事件：每種每個結局都要有效果，預告前撞過人會收到假通知
 const event = (type, o = {}, input = still(), end = 0, more) => { const W = solo('candy', 20, o), u = W.base + 140; W.events = [{ type, end, k: 2, fake: 0, to: W.best === 2 ? 3 : W.best, u, ...(!end && ['octopus', 'pirates'].includes(type)) && { a: u - 4, b: type === 'octopus' ? u + 26 : u + 15 }, warn: u - 80, on: 0, fired: 0, taken: 0 }]; if (more) foe(W, more); run(W, input, 10); return W }

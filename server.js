@@ -55,7 +55,7 @@ async function handle(req, res) {
       screen?.write(`data: ${JSON.stringify({
         id: m.id,
         name: String(m.name || '').trim().slice(0, 8) || '玩家',
-        look: word(m.look), start: word(m.start), pose: word(m.pose), ready: m.ready === true,
+        look: word(m.look), start: word(m.start), pose: word(m.pose), ready: m.ready === true, dash: m.dash === true,
         steer: Math.max(-1, Math.min(1, +m.steer || 0)), dir: m.dir < 0 ? -1 : 1, aim: Math.sign(+m.aim || 0),
         jump: m.jump >>> 0, hop: m.hop >>> 0, shake: m.shake >>> 0, kick: m.kick >>> 0, punch: m.punch >>> 0,
       })}\n\n`)
