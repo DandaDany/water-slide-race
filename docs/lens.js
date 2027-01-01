@@ -87,6 +87,7 @@ export class Lens {
     const focus = this.focus = T(vec4s(VIEWS, 3, 45, .004, .003)); this.fx = T(vec4s(VIEWS)); this.cut = T([1, 1, 1, 1])
     this.m = { ao: pass(AO, { dep: T(this.scene.depthTexture), taps: T(10) }), soft: pass(SOFT, { map: T() }), taa: pass(TAA, { map: T(this.scene.texture), dep: T(this.scene.depthTexture), ao: T(), past: T(), cut: this.cut, useAo: T(1) }), down: pass(DOWN, { map: T(), first: T(0) }), rise: pass(RISE, { map: T(), low: T() }), ray: pass(SHAFT, { map: T(), vel: T(), power: T(0) }), eye: pass(EYE, { map: T(), was: T(), rate: T(1), key: T(.2) }), bokeh: pass(BOKEH, { map: T(), vel: T(), focus }),
       last: pass(LAST, { map: T(), vel: T(), glow: T(), ray: T(), dof: T(), eyes: T(), fx: this.fx, focus, tint: T(new THREE.Color(1, 1, 1)), dark: T(new THREE.Vector3()), light: T(new THREE.Vector3()), shut: T(.5), veil: T(1), useDof: T(1), crisp: T(.85), vivid: T(1.3) }) }
+    this.kit = new THREE.Scene(); for (const k in this.m) this.kit.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.m[k])) // 只用來預先編譯
     this.flat = new THREE.Scene(); this.q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.q.frustumCulled = false; this.flat.add(this.q); this.cam = new THREE.Camera(); this.i = 0; this.seen = []; this.pose = []; this.dt = 1 / 60; this.fxOn = { ao: true, dof: true, ssr: true }
     this.keep = { vp: new THREE.Matrix4(), r: new THREE.Matrix4(), p: new THREE.Matrix4() }
   }

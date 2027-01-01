@@ -97,17 +97,17 @@ export const SEA = L => `vec3 seaN,seaR;float seaF;vec3 sea(vec3 w,float deep){v
 
 // ───────── 地形 ─────────
 export function makeLand(T, look) {
-  const L = LAND[look], B = T.bowl, S = [], win = (a, w, f) => a.map((_, i) => f(a.slice(max(0, i - w), i + w + 1)))
+  const L = LAND[look], B = T.pool, S = [], win = (a, w, f) => a.map((_, i) => f(a.slice(max(0, i - w), i + w + 1)))
   // 賽道中心線與五條水道裡最低的高度
   const low = win(Array.from({ length: T.end }, (_, u) => min(...T.lanes.map(l => l.P[u][1]))), 18, a => min(...a)), Y = win(low, 14, a => a.reduce((x, y) => x + y, 0) / a.length)
   for (let u = 0; u < T.end; u += 6) { const p = T.hub.P[u], f = T.hub.F[u]; S.push([p[0], p[2], Y[u] - 4.5, u, f[0], f[2]]) }
   const f0 = S[0]; for (let i = 1; i < 14; i++) S.unshift([f0[0] - f0[4] * i * 9, f0[1] - f0[5] * i * 9, f0[2] + i * 1.2, 0, f0[4], f0[5]])
-  const hub = [B.hub[0], B.hub[2]], by = B.hub[1] - B.depth - 5; for (let i = 0; i < 12; i++) for (const r of [8, 22, 34]) S.push([hub[0] + cos(i / 12 * TAU) * r, hub[1] + sin(i / 12 * TAU) * r, by, T.length, B.fwd[0], B.fwd[2]])
+  const hub = [B.p[0], B.p[2]], by = B.p[1] - 5; for (let i = 0; i < 12; i++) for (const r of [5, 14, 24]) S.push([hub[0] + cos(i / 12 * TAU) * r, hub[1] + sin(i / 12 * TAU) * r, by, T.length, B.fwd[0], B.fwd[2]])
   const xs = S.map(s => s[0]), zs = S.map(s => s[1]), G = 5, x0 = min(...xs) - 270, z0 = min(...zs) - 230, nx = Math.ceil((max(...xs) + 270 - x0) / G), nz = Math.ceil((max(...zs) + 60 - z0) / G), h = new Float32Array((nx + 1) * (nz + 1)), dist = new Float32Array(h.length), prog = new Float32Array(h.length)
   // 水道正下方一定要留空間：先記下每格上方最低的水道
   const cap = new Float32Array(h.length).fill(1e9), dip = (p, r, gap) => { const i0 = floor((p[0] - x0 - r) / G), i1 = Math.ceil((p[0] - x0 + r) / G), j0 = floor((p[2] - z0 - r) / G), j1 = Math.ceil((p[2] - z0 + r) / G); for (let j = max(0, j0); j <= min(nz, j1); j++) for (let i = max(0, i0); i <= min(nx, i1); i++) { const d = hypot(x0 + i * G - p[0], z0 + j * G - p[2]), c = p[1] - gap + max(0, d - r * .55) * .8, q = i + j * (nx + 1); if (c < cap[q]) cap[q] = c } }
   for (const l of T.lanes) for (let i = 0; i < l.P.length; i += 3) dip(l.P[i], 11, 3.4)
-  for (let a = 0; a < 40; a++) dip([hub[0] + cos(a / 40 * TAU) * B.R0, by + 3, hub[1] + sin(a / 40 * TAU) * B.R0], 14, 3)
+  dip([hub[0], by + 3, hub[1]], 28, 3) // 整個池底都不能有土冒出來
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
     const x = x0 + i * G, z = z0 + j * G, q = i + j * (nx + 1); let w = 0, y = 0, sd = 0, best = 1e9, bu = 0
     for (const s of S) { const dx = x - s[0], dz = z - s[1], d2 = dx * dx + dz * dz, k = 1 / (d2 * d2 + 9e3); w += k; y += s[2] * k; sd += (dx * -s[5] + dz * s[4]) * k; if (d2 < best) { best = d2; bu = s[3] } }

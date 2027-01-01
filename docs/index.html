@@ -10,6 +10,7 @@
 <style>
 html,body{overflow:hidden;background:#8fd8f2}
 canvas{position:fixed;inset:0;display:block;width:100vw;height:100vh;height:100dvh;touch-action:none}
+#boot[hidden]{display:none}#boot small{font-size:12px;font-weight:400;opacity:.8;overflow-wrap:anywhere}#boot .go{padding:13px}#ready{background-image:linear-gradient(90deg,#0000 var(--load,100%),#0006 0)}
 #boot{position:fixed;inset:0;z-index:20;display:grid;place-content:center;text-align:center;gap:8px;padding:24px;background:#063b52;font-size:18px;font-weight:700}#boot b{font-size:34px}
 /* 選角 */
 #lobby{position:fixed;inset:0;z-index:5;background:linear-gradient(#063b52f2 30%,#063b52c0);height:auto}
@@ -25,7 +26,9 @@ canvas{position:fixed;inset:0;display:block;width:100vw;height:100vh;height:100d
 .view .kmh{position:absolute;left:0;right:0;top:calc(max(12px,env(safe-area-inset-top)) + 16px);text-align:center;font-size:84px;font-weight:900;line-height:1;letter-spacing:-3px;font-variant-numeric:tabular-nums}.view .kmh::after{content:'km/h';font-size:15px;letter-spacing:0;margin-left:5px;opacity:.9}
 .view .stam{position:absolute;left:50%;margin-left:-60px;top:calc(max(12px,env(safe-area-inset-top)) + 104px);width:120px;height:6px;border-radius:1em;background:#0006;overflow:hidden}.view .stam i{display:block;height:100%;background:#fff}
 .view .toast{position:absolute;left:0;right:0;top:27%;text-align:center;font-size:38px;font-weight:900;transition:opacity .2s}
-.view .splat{position:absolute;inset:0;opacity:0;transition:opacity .5s;background:radial-gradient(circle at 30% 35%,var(--c) 0 12%,#0000 13%),radial-gradient(circle at 66% 28%,var(--c) 0 9%,#0000 10%),radial-gradient(circle at 52% 55%,var(--c) 0 16%,#0000 17%),radial-gradient(circle at 80% 62%,var(--c) 0 11%,#0000 12%)}
+/* 倒數：數字移到上面，底下是集氣條 */
+.ready .kmh,.ready #map{opacity:0}.ready #count{inset:0 0 68%;font-size:26vmin}
+.view .stam.power{left:10%;right:10%;margin:0;width:auto;top:31%;height:22px;background:#04384f90;box-shadow:0 0 0 3px #fff}.view .stam.power i{background:linear-gradient(90deg,#ffe14a,#ff7a2a 60%,#ff2f2f) 0 0/80vw 100%;border-radius:1em}.view .stam.full{animation:full .14s infinite alternate}@keyframes full{from{box-shadow:0 0 0 3px #fff,0 0 12px #ff7a2a}to{box-shadow:0 0 0 5px #ffe14a,0 0 34px #ff5a1f;transform:scale(1.03)}}
 #map{position:fixed;z-index:3;left:50%!important;top:calc(max(12px,env(safe-area-inset-top)) + 2px)!important;bottom:auto!important;width:36vw;height:3px;margin-left:-18vw;border-radius:5px;background:#04384f90;box-shadow:0 0 0 2px #fff9}#map .face{position:absolute;top:-9px;width:22px;margin:0 0 0 -11px;border:1px solid #fff;border-radius:50%}
 #count{position:fixed;inset:0 0 22%;z-index:3;display:grid;place-items:center;font-size:34vmin;font-weight:900;text-shadow:0 8px 30px #04384fb0;pointer-events:none}
 #intro{position:fixed;z-index:3;left:24px;right:24px;bottom:32%;text-shadow:0 3px 14px #04384fe0;pointer-events:none;font-weight:700}#intro b{display:block;font-size:min(15vw,20vh);line-height:1.05;font-weight:900}
@@ -55,12 +58,11 @@ canvas{position:fixed;inset:0;display:block;width:100vw;height:100vh;height:100d
 <main id="lobby">
   <h1 id="title">選角色</h1><p id="wait" role="status" hidden></p>
   <div id="looks"></div>
-  <h2>起始姿勢</h2><div id="starts"></div>
   <button class="go" id="ready" aria-pressed="false">開始玩</button>
   <div class="row"><button id="flip" aria-pressed="false">左右相反</button><button id="force"></button><button id="test">試震動</button></div>
   <h2>操作</h2><p id="how"></p>
   <p>手機問動作感測時按「允許」。翻了沒反應就把力道調輕，常誤觸就調重。</p>
-  <p class="keys">電腦：空白鍵開始和跳，← → 閃躲，A／D 換水道。</p>
+  <p class="keys">電腦：空白鍵開始、集氣和跳，↑ 站 ↓ 躺，← → 閃躲，A／D 換水道。</p>
 </main>
 <main id="race">
   <div id="pad"></div>
@@ -68,20 +70,29 @@ canvas{position:fixed;inset:0;display:block;width:100vw;height:100vh;height:100d
   <div id="goL" class="go-side" aria-hidden="true">‹</div><div id="goR" class="go-side" aria-hidden="true">›</div>
   <div id="cue" role="status" hidden><span id="ring"></span><span id="cueText"></span></div>
   <div id="teach" hidden><div class="tilt"><i></i><b></b><span>閃躲</span></div><div class="side"><i></i><b></b><span>換水道</span></div><div class="up"><i></i><b></b><span>跳</span></div></div>
+  <div id="grip" hidden><div class="stand"><i></i><b></b></div><div class="wag"><i></i><b></b></div><div class="lie"><i></i><b></b></div></div>
   <div id="alert" hidden><span class="icon"></span><b></b><em></em></div>
 </main>
 <section id="score" class="panel" hidden><h1 id="scoreTitle"></h1><ul id="scoreRows" class="rows"></ul><h2>每條水道的真正長度和流速</h2><div id="lanes" class="lanes"></div><p id="lies" class="keys"></p><button class="go" data-go>繼續</button><p id="next" class="keys"></p></section>
 <section id="final" class="panel" hidden><h1 id="finalTitle"></h1><div id="shame" hidden></div><ul id="finalRows" class="rows"></ul><h2>特別獎</h2><ul id="awards" class="rows"></ul><button class="go" data-go>再來一場</button><button style="width:100%;margin-top:8px;text-align:center" onclick="location.reload()">換角色</button></section>
 <div id="flash"></div><label id="haptic" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
-<div id="boot"><b>滑水道競速</b><span>載入中…</span></div>
+<div id="boot" hidden><b>打不開</b><span></span><button class="go" onclick="location.reload()">重新整理</button><small></small></div>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
-<script>for (const n of ['error', 'unhandledrejection']) addEventListener(n, () => { const b = document.querySelector('#boot span'); if (b) b.textContent = '打不開。請把手機系統或瀏覽器更新到最新版再試一次。' })</script>
+<script>
+// 上次還沒開跑就當掉，多半是手機記憶體不夠：這次改用省記憶體的畫質
+const mark = v => { try { return v === undefined ? localStorage.getItem('opening') : v ? localStorage.setItem('opening', v) : localStorage.removeItem('opening') } catch { return null } }
+if (mark()) document.body.dataset.weak = 1; mark(1); addEventListener('pagehide', () => mark(0))
+// 打不開時把原因寫在畫面上，截圖就能查
+const fail = why => { const b = document.getElementById('boot'); if (!b.hidden || document.body.dataset.ran) return; b.hidden = false; b.querySelector('span').textContent = !window.DecompressionStream ? '手機系統太舊：iPhone 要 iOS 16.4 以上，Android 要更新 Chrome。' : '請截圖這個畫面，再按重新整理。'; b.querySelector('small').textContent = `${why}｜${navigator.userAgent}` }
+addEventListener('error', e => (e.message || e.target?.tagName === 'SCRIPT') && fail(e.message || '下載失敗 ' + e.target.src), true); addEventListener('unhandledrejection', e => fail(e.reason?.message || e.reason))
+document.querySelector('canvas').addEventListener('webglcontextlost', () => { delete document.body.dataset.ran; setTimeout(() => document.body.dataset.ran || fail('顯示卡記憶體不夠'), 4000) })
+document.querySelector('canvas').addEventListener('webglcontextrestored', () => document.body.dataset.ran = 1)
+</script>
 <script type="module">
-import { link } from './display.js'
 import { start } from './pad.js'
-start(link)
-// 第一格要編譯所有材質，會停一下；等畫完兩格再收起載入畫面
-requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => document.getElementById('boot').remove(), 60)))
+// 選角畫面先出來，遊戲本體在背後載入
+let game; start(input => game ? game.link(input) : { phase: 'load', load: 0 })
+game = await import('./display.js')
 </script>
 </body>
 </html>

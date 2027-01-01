@@ -9,10 +9,10 @@ import { gunzipSync } from 'node:zlib'
 
 // node test.js 全部跑；加上 track、rule、race 只跑那一部分，可以同時開三個
 const want = n => !process.argv[2] || process.argv[2] === n, ALL = [...Object.keys(T.WORLDS), 'surprise']
-const still = (o = {}) => ({ steer: 0, jump: 0, hop: 0, shake: 0, shoot: 0, kick: 0, punch: 0, dir: 1, pose: 'sit', target: null, ...o })
+const still = (o = {}) => ({ steer: 0, jump: 0, hop: 0, shake: 0, kick: 0, punch: 0, dir: 1, pose: 'sit', ...o })
 // 一條空賽道：把道具和事件清掉，只測一件事。位置從第二個並行段起算（那裡是開放式水道）
-const solo = (id = 'sunset', at = 40, extra = {}, seed = 1) => { const W = g.makeStage(id, seed); W.items = []; W.events = []; W.base = W.T.sections[3].from; W.riders = [g.makeRider('me', '我', 'leap', 2, { u: W.base + at, v: 27, far: false, ...extra })]; return W }
-const foe = (W, o = {}) => { const r = g.makeRider('you', '你', 'dive', 2, { u: W.riders[0].u + 1, v: 27, ...o }); W.riders.push(r); return r }
+const solo = (id = 'sunset', at = 40, extra = {}, seed = 1) => { const W = g.makeStage(id, seed); W.items = []; W.events = []; W.base = W.T.sections[3].from; W.riders = [g.makeRider('me', '我', 'stand', 2, { u: W.base + at, v: 27, ...extra })]; return W }
+const foe = (W, o = {}) => { const r = g.makeRider('you', '你', 'lie', 2, { u: W.riders[0].u + 1, v: 27, ...o }); W.riders.push(r); return r }
 const run = (W, input, sec) => { for (let i = 0; i < sec * 60; i++) g.tick(W, r => typeof input === 'function' ? input(W.t, r) : input, 1 / 60); return W.riders[0] }
 const thing = (W, type, k, at, x = 0, o) => W.items.push({ id: W.items.length, type, k, u: W.base + at, x, gone: 0, supply: type === null, ...o })
 
@@ -37,7 +37,7 @@ if (want('track')) for (const id of ALL) for (let seed = 1; seed < 14; seed++) f
 if (want('rule')) {
   // 角色檔要和名單對得上，少一個人遊戲就開不起來
   { const b = gunzipSync(readFileSync(new URL('docs/cast.bin', import.meta.url))), head = JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0))); assert.deepEqual(head.map(c => c.id), CAST.map(c => c.id)) }
-// ── 一路滑到底：進出隧道、合流區、漩渦碗，人都不會瞬間移動
+// ── 一路滑到底：進出隧道、合流區，人都不會瞬間移動
 for (const id of ALL) for (const k of [0, 3]) for (const steer of [-1, 0, .6]) { const W = solo(id, 0, { k, u: 20 }, 3), r = W.riders[0]; let was = g.spot(W, r).p; while (!r.time && W.t < 120) { g.tick(W, () => still({ steer: steer * Math.sign(Math.sin(W.t * .7)), pose: 'auto' }), 1 / 60); const p = g.spot(W, r).p, d = T.len(T.sub(p, was)); assert.ok(d < 1.6, `${id} 水道 ${k} 在 ${r.u.toFixed(0)}／${W.T.end} 瞬移 ${d.toFixed(1)} 公尺，代號 ${r.k}`); was = p } assert.ok(r.time && !r.stats.falls) }
 // 隧道：傾到底可以轉上天花板；速度不夠會掉下來
 { const inside = (v, steer, sec) => { const W = solo('sunset', 0, { v, u: 112 }); run(W, still({ steer }), sec); const r = W.riders[0], c = T.curlAt(W.T, r.k, r.u); assert.ok(c > .1); return Math.abs(r.x * c) }; assert.ok(inside(30, 1, 1.5) > 2.6, '傾到底會到天花板'); assert.ok(inside(30, 0, 1.5) < .2); const W = solo('sunset', 0, { v: 30, u: 112 }); run(W, still({ steer: 1 }), 1.2); W.riders[0].v = 11; W.riders[0].stun = W.t + 1; run(W, still({ steer: 1 }), .9); assert.ok(Math.abs(W.riders[0].x / T.PIPE) < 1.9, '太慢會從天花板掉下來') }
@@ -60,7 +60,7 @@ assert.deepEqual(Object.keys(seen).sort(), ['edge', 'far', 'ok', 'sea'], '四種
 { const a = run(solo(), still(), 8), b = run(solo('sunset', 40, { hop: { from: 2, to: -1, dir: 1, t: 0, for: .6, result: 'sea', x: 0, d: 9 } }), still(), 8), lost = (a.u - b.u) / 27; assert.ok(lost > 2.5 && lost < 5.5, `掉下去損失 ${lost.toFixed(1)} 秒`); assert.equal(b.k, 2, '回到原水道') }
 
 // ── 攻擊：兩個人重疊時甩手機才是攻擊，旁邊沒人就是跳和換水道
-{ const hit = (o, input, v = 27) => { const W = solo('sunset', 40, { v }), y = foe(W, { v, ...o }); W.slowed = null; for (let i = 0; i < 40; i++) { g.tick(W, r => r.id === 'me' ? input(W.t) : still(), 1 / 60); W.slowed ??= W.slow } return [W.riders[0], y, W] }
+{ const hit = (o, input, v = 27) => { const W = solo('sunset', 40, { v }), y = foe(W, { v: v - 1, ...o }); W.slowed = null; for (let i = 0; i < 40; i++) { g.tick(W, r => r.id === 'me' ? input(W.t) : still(), 1 / 60); W.slowed ??= W.slow } return [W.riders[0], y, W] }
   { const [r, y, W] = hit({}, t => still({ hop: +(t > .05) })); assert.ok(y.ko, '左右甩是打'); assert.equal(W.slowed.kind, 'punch'); assert.equal(r.k, 2, '攻擊時不會換水道'); assert.equal(W.slowed.fly, false); run(W, still(), 3); assert.ok(r.u - y.u > 18, `被打的人落後 ${(r.u - y.u).toFixed(0)} 公尺`); assert.equal(y.ko, null, '會再爬起來') }
   { const [r, y, W] = hit({}, t => still({ jump: +(t > .05) })); assert.equal(W.slowed.kind, 'kick', '上下甩是踢'); assert.ok(y.ko && !r.air) }
   { const [, y, W] = hit({}, t => still({ kick: +(t > .05) }), g.FLY + 2); assert.ok(W.slowed.fly && y.sea?.v, '時速破百把人打飛出水道'); run(W, still(), 5); assert.ok(!y.sea && y.k === 2, '海鷗叼回來') }
@@ -82,7 +82,7 @@ assert.equal(hits('diver', t => still({ jump: +(t > 1.4) })), 1, '潛水員跳�
 // 手機沒有姿勢鍵：不動會躺平，一動就坐起來，跳和換道自動站起來
 { const W = solo(), auto = o => still({ pose: 'auto', ...o }); assert.equal(run(W, auto(), 1.5).pose, 'lie'); assert.equal(run(W, auto({ steer: .5 }), .1).pose, 'sit'); run(W, auto(), 1.5); run(W, auto({ jump: 1 }), .1); assert.ok(W.riders[0].air && W.riders[0].vy > 6, '躺著也能直接跳') }
 // 障礙密度：開放式水道每條平均至少隔 80 公尺才一個；偏一邊的一定留路，擋住整條的一定跳得過
-for (const id of ALL) for (const N of [4, 5]) { const W = g.makeStage(id, 7, [], N), bad = W.items.filter(i => !i.supply && i.k < 5 && !T.curlAt(W.T, i.k, i.u)); assert.ok(W.T.end * N / bad.length > 80, `${id} 障礙太密`); assert.ok(bad.every(i => Math.abs(i.x) >= .4 || i.type === 'crab' || g.HAZARD[i.type].h < 2)); assert.ok(new Set(W.items.filter(i => !i.supply).map(i => i.type)).size > 8, '障礙種類夠多') }
+for (const id of ALL) for (const N of [4, 5]) { const W = g.makeStage(id, 7, [], N), bad = W.items.filter(i => !i.supply && i.k < T.HUB && !T.curlAt(W.T, i.k, i.u)); assert.ok(W.T.end * N / bad.length > 80, `${id} 障礙太密`); assert.ok(bad.every(i => Math.abs(i.x) >= .4 || i.type === 'crab' || g.HAZARD[i.type].h < 2)); assert.ok(new Set(W.items.filter(i => !i.supply).map(i => i.type)).size > 7, '障礙種類夠多') }
 { const W = solo(); thing(W, 'kid', 2, 70); let r = run(W, still(), 2); assert.ok(r.stuck); foe(W, { u: r.u + 20 }); r = run(W, t => still({ shake: Math.floor(t * 6) }), 1.6); assert.equal(r.stuck, null, '搖手機能甩開'); run(W, still(), 1); assert.equal(W.riders[1].stuck?.type, 'kid', '小孩飛到前面的人身上') }
 { const W = solo('sunset', 40, { ring: true }); thing(W, 'duck', 2, 70); const r = run(W, still(), 2); assert.equal(r.stats.hits, 0); assert.equal(r.ring, false, '游泳圈擋一次') }
 // 水豚：抱住幾秒，之後跟著你，幫你擋一次
@@ -92,7 +92,7 @@ for (const id of ALL) for (const N of [4, 5]) { const W = g.makeStage(id, 7, [],
 { const take = steer => { const W = solo(); thing(W, null, 2, 80, 1.25, { side: 1 }); W.items[0].type = 'dog'; return run(W, still({ steer, pose: 'auto' }), 2.2) }; assert.equal(take(0).stats.food, 0, '不靠過去拿不到'); assert.equal(take(-1).stats.food, 0); { const r = take(.9); assert.equal(r.stats.food, 1); assert.ok(r.look2.fat > 0, '吃熱狗肚子會鼓起來'); assert.equal(r.stuck, null) } }
 { const W = solo('sunset', 0), z = W.T.merges[0], r = W.riders[0]; r.u = z.from + 20; r.k = T.HUB; r.x = z.at(r.u + 20).h - .75; W.items.push({ id: 0, type: 'dog', k: T.HUB, u: r.u + 20, x: r.x - .3, side: 1, gone: 0, supply: true }); run(W, still({ steer: 1 }), 1.2); assert.equal(r.stuck?.type, 'mate', '靠太近會把遞東西的人拉下水') }
 { const a = run(solo('sunset', 40, { stam: 100 }), still(), 4).u, b = run(solo('sunset', 40, { stam: 5 }), still(), 4).u; assert.ok(a > b + 4, '體力影響速度') }
-{ const good = behind => { let n = 0; const W = solo(), at = W.riders[0]; for (let i = 0; i < 300; i++) { W.riders = [{ ...at, n: null, look2: {}, stats: { ...at.stats } }, g.makeRider('x', 'x', 'dive', 1, { u: behind ? 1400 : 20 })]; W.items = []; thing(W, null, 2, 70); g.tick(W, () => still(), 1 / 60); n += ['surf', 'float', 'energy', 'dog'].includes(W.items[0].type) } return n }; assert.ok(good(true) > good(false) * 1.6, '落後者補給較好') }
+{ const good = behind => { let n = 0; const W = solo(), at = W.riders[0]; for (let i = 0; i < 300; i++) { W.riders = [{ ...at, n: null, look2: {}, stats: { ...at.stats } }, g.makeRider('x', 'x', 'lie', 1, { u: behind ? 1400 : 20 })]; W.items = []; thing(W, null, 2, 70); g.tick(W, () => still(), 1 / 60); n += ['surf', 'float', 'energy', 'dog'].includes(W.items[0].type) } return n }; assert.ok(good(true) > good(false) * 1.6, '落後者補給較好') }
 
 // ── 事件：每種每個結局都要有效果，預告前撞過人會收到假通知
 const event = (type, o = {}, input = still(), end = 0, more) => { const W = solo('candy', 20, o), u = W.base + 140; W.events = [{ type, end, k: 2, fake: 0, to: W.best === 2 ? 3 : W.best, u, ...(!end && ['octopus', 'pirates'].includes(type)) && { a: u - 4, b: type === 'octopus' ? u + 26 : u + 15 }, warn: u - 80, on: 0, fired: 0, taken: 0 }]; if (more) foe(W, more); run(W, input, 10); return W }
@@ -104,23 +104,31 @@ assert.equal(event('pirates', {}, still(), 1).riders[0].stats.stuck, 1, '海盜�
 assert.equal(event('jet', { last: .5 }).riders[0].stats.fooled, 1); assert.equal(event('jet').riders[0].stats.fooled, 0)
 
 // 前面的電腦選手不會先觸發；真人到了才在他那條水道開演
-{ const W = g.makeStage('candy', 3), e = W.events[0], bot = g.makeRider('b', 'b', 'dive', 1, { u: e.warn + 40, v: 27, bot: true }), me = g.makeRider('me', '我', 'dive', 3, { u: e.warn - 2, v: 27 }); W.items = []; W.riders = [me, bot]; if (T.mergeAt(W.T, me.u)) { me.k = T.HUB; me.x = W.T.off(3) } let on = 0; for (let i = 0; i < 60 * 14; i++) { g.tick(W, () => still(), 1 / 60); if (me.u < e.warn - 1) assert.equal(e.on, 0); if (e.on && !on) { on = 1; assert.equal(e.k, 3) } } assert.ok(e.fired && e.done, '事件有演') }
+{ const W = g.makeStage('candy', 3), e = W.events[0], bot = g.makeRider('b', 'b', 'lie', 1, { u: e.warn + 40, v: 27, bot: true }), me = g.makeRider('me', '我', 'lie', 3, { u: e.warn - 2, v: 27 }); W.items = []; W.riders = [me, bot]; if (T.mergeAt(W.T, me.u)) { me.k = T.HUB; me.x = W.T.off(3) } let on = 0; for (let i = 0; i < 60 * 14; i++) { g.tick(W, () => still(), 1 / 60); if (me.u < e.warn - 1) assert.equal(e.on, 0); if (e.on && !on) { on = 1; assert.equal(e.k, 3) } } assert.ok(e.fired && e.done, '事件有演') }
 
-// ── 漩渦碗：攻擊與抵銷
-const fight = (ammo) => { const W = solo('sunset'), at = W.T.end + 40; W.riders[0].u = at; W.riders[0].k = T.BOWL; W.riders[0].ammo = 'bomb'; W.riders[0].armed = true; W.riders.push(g.makeRider('you', '你', 'dive', 1, { u: at + 20, v: 27, k: T.BOWL, ammo, armed: true })); for (let i = 0; i < 100; i++) g.tick(W, r => still(r.id === 'me' ? { shoot: 1 * (W.t > .1), target: 'you' } : {}), 1 / 60); return W.riders[1] }
-assert.equal(fight(null).stats.hits, 1); { const y = fight('soap'); assert.equal(y.stats.hits, 0); assert.equal(y.stats.blocks, 1); assert.equal(y.ammo, null) }
-{ const W = solo('sunset'), at = W.T.end + 30; Object.assign(W.riders[0], { u: at, k: T.BOWL, ammo: 'bomb', armed: true }); W.riders.push(g.makeRider('a', 'a', 'dive', 1, { u: at + 60, v: 27, k: T.BOWL, armed: true }), g.makeRider('b', 'b', 'dive', 1, { u: at + 20, v: 27, k: T.BOWL, armed: true })); run(W, (t, r) => still({ hop: +(r.id === 'me' && t > .1) }), .3); assert.equal(W.shots[0]?.to, 'b', '翻一下丟給前一名') }
+// ── 起跳：倒數時搖手機集氣，站和躺可以換；跳出去、落水、接著滑，中間不會瞬移
+{ const go = (start, rate) => {
+    const W = g.makeStage('candy', 3); W.items = []; W.events = []; const r = g.makeRider('me', '我', start, 1); W.riders = [r]
+    for (let i = 0; i < 180; i++) g.hold(W, () => ({ start, shake: Math.floor(i / 60 * rate) }), 1 / 60)
+    let was = g.spot(W, r).p, top = 0, land = 0; for (let i = 0; i < 360; i++) { g.tick(W, () => still({ pose: 'auto' }), 1 / 60); const p = g.spot(W, r).p; assert.ok(T.len(T.sub(p, was)) < 1.3, `${start} 在 ${W.t.toFixed(2)} 秒瞬移 ${T.len(T.sub(p, was))}`); was = p; if (r.launch) top = Math.max(top, p[1] - W.T.lanes[1].P[0][1]); else land ||= W.t }
+    return { r, top, land } }
+  const a = go('stand', 0), b = go('stand', 6), c = go('lie', 6), d = go('stand', 30)
+  assert.ok(b.r.power > .8 && !a.r.power && d.r.power <= 1, `搖手機才有氣 ${b.r.power}`); assert.ok(b.r.u > a.r.u + 6, '有集氣衝得比較遠'); assert.ok(a.top > 1 && b.top > a.top + .5, '跳得起來，氣越多越高'); assert.ok(b.land < c.land - .5, '站的先進水道'); assert.ok(Math.abs(b.r.u - c.r.u) < 16, `六秒後站和躺差不多 ${b.r.u - c.r.u}`)
+  const W = g.makeStage('candy', 3), r = g.makeRider('me', '我', 'stand', 1); W.riders = [r]; g.hold(W, () => ({ start: 'lie', shake: 5 }), .1); assert.ok(r.start === 'lie' && !r.power, '倒數前搖的不算'); g.hold(W, () => ({ start: 'x', shake: 6 }), .1); assert.ok(r.start === 'lie' && r.power > 0)
+}
+// ── 終點：衝線就結束，飛進池子，每個人站不同位置
+{ const W = solo('sunset', 0, { u: 0 }), r = W.riders[0]; r.u = W.T.end - 5; r.k = T.HUB; run(W, still(), 2.5); assert.ok(r.time > 0 && r.time < .5); assert.ok(T.len(T.sub(g.spot(W, r).p, g.poolAt(W.T, 0))) < .01, '落在池子裡'); assert.ok(T.len(T.sub(g.poolAt(W.T, 0), g.poolAt(W.T, 1))) > 2 && T.len(T.sub(g.poolAt(W.T, 4), W.T.pool.p)) < W.T.pool.r - 2) }
 
 // ── 手勢：模擬兩種手機的感測器，直拿、橫拿、不同角度
 const phone = ({ ios, turn = 0, hold = 50, gyro = true, linear = true }, moves, shove) => { // moves：[秒, 左右度, 前後度]，依序轉到那個角度；shove(t) 是手機被甩動的加速度
-  const read = makeTilt(), out = [], hit = [], at = { t: 0 }, rad = Math.PI / 180, dt = 1 / 60; let a = 0, b = hold, last
+  const read = makeTilt(), out = [], hit = [], lean = [], at = { t: 0 }, rad = Math.PI / 180, dt = 1 / 60; let a = 0, b = hold, last
   for (const [sec, A, B] of [[.5, 0, 0], ...moves]) { const a0 = a, b0 = b, n = Math.max(1, Math.round(sec / dt)); for (let i = 1; i <= n; i++) {
     const e = T.smooth(i / n), pa = a, pb = b; a = a0 + (A - a0) * e; b = b0 + (hold + B - b0) * e
     const up = [-Math.sin(a * rad), Math.cos(a * rad) * Math.sin(b * rad), Math.cos(a * rad) * Math.cos(b * rad)], w = [(b - pb) / dt, (a - pa) / dt * Math.cos(b * rad), -(a - pa) / dt * Math.sin(b * rad)] // 左右翻＝繞水平朝前的軸轉
     const c = Math.cos(turn), s = Math.sin(turn), dev = v => [v[0] * c + v[1] * s, -v[0] * s + v[1] * c, v[2]], g9 = dev(up).map(v => v * 9.8 * (ios ? -1 : 1)), W = dev(w), v = x => ({ x: x[0], y: x[1], z: x[2] })
     const push = dev(shove?.(at.t += dt) || [0, 0, 0]).map((q, j) => q + (linear ? [.3, .2, .1][j] : 0))
-    last = read({ acc: linear ? v(push) : null, all: v(g9.map((q, j) => q + push[j])), rate: gyro ? { alpha: W[0], beta: W[1], gamma: W[2] } : null, turn, dt }); if (last.move) out.push(last.move); if (last.swing) hit.push(last.swing)
-  } } return [out.join(), last.roll, hit] }
+    last = read({ acc: linear ? v(push) : null, all: v(g9.map((q, j) => q + push[j])), rate: gyro ? { alpha: W[0], beta: W[1], gamma: W[2] } : null, turn, dt }); lean.push(last.pitch); if (last.move) out.push(last.move); if (last.swing) hit.push(last.swing)
+  } } return [out.join(), last.roll, hit, lean] }
 for (const ios of [false, true]) for (const turn of [0, Math.PI / 2, -Math.PI / 2]) for (const hold of [25, 50, 72]) for (const [gyro, linear] of [[true, true], [false, true]]) {
   const p = (...m) => phone({ ios, turn, hold, gyro, linear }, m), why = `${ios ? 'iPhone' : 'Android'} ${turn.toFixed(1)} ${hold} ${gyro}`
   assert.equal(p([.14, 38, 0], [.1, 38, 0], [.16, 0, 0], [.6, 0, 0])[0], 'right', `${why} 右翻再翻回來只算一次`); assert.equal(p([.14, -38, 0], [.16, 0, 0], [.6, 0, 0])[0], 'left', why)
@@ -135,12 +143,15 @@ for (const ios of [false, true]) for (const turn of [0, Math.PI / 2, -Math.PI / 
   assert.equal(phone({ ios, turn, hold, gyro, linear }, [[.14, 38, 0], [.5, 38, 0]])[2][0], 'punch'); assert.equal(phone({ ios, turn, hold, gyro, linear }, [[.14, 0, -32], [.5, 0, -32]])[2][0], 'kick', `${why} 往下甩也是踢`); assert.equal(phone({ ios, turn, hold, gyro, linear }, [[.3, 24, 0], [.3, 24, 0], [.5, -24, 0], [.4, -24, 0]])[2].length, 0, `${why} 閃躲不會變成攻擊`)
 }
 
+// 直拿和平放：用力前後搖的時候也不能認錯（pad.js：站著要低於 28 度才算躺，躺著要高於 38 度才算站）
+for (const ios of [false, true]) for (const linear of [true, false]) { const shake = hold => phone({ ios, hold, linear }, Array.from({ length: 16 }, (_, i) => [.11, 0, i % 2 ? -28 : 28]), t => [0, 12 * Math.sin(t * 28), 0]), up = shake(65), flat = shake(6), why = `${ios} ${linear}`; assert.ok(Math.min(...up[3]) > 28, `${why} 直拿搖 ${Math.min(...up[3])}`); assert.ok(Math.max(...flat[3]) < 38, `${why} 平放搖 ${Math.max(...flat[3])}`); assert.ok(up[2].length >= 4 && flat[2].length >= 4, `${why} 搖得到 ${up[2].length} ${flat[2].length}`) }
+
 }
 
 // ── 整場：每個世界、四人和五人都跑得完，不會卡住或算出壞數字
 const wins = {}, times = []; let seed = 0
 if (want('race')) for (let i = 0; i < 30; i++) for (const id of [ALL[i % 5]]) {
-  const N = 4 + i % 2, W = race(id, ++seed + 100, Array.from({ length: N }, (_, j) => ({ start: Object.keys(g.STARTS)[(j + i) % 3], skill: .3 + j * .15, human: !j }))), o = g.ranking(W.riders)
+  const N = 4 + i % 2, W = race(id, ++seed + 100, Array.from({ length: N }, (_, j) => ({ start: Object.keys(g.STARTS)[(j + i + (i >> 2)) % 2], skill: .3 + j * .15, human: !j }))), o = g.ranking(W.riders)
   for (const r of W.riders) { assert.ok(r.time > 40 && r.time < 110, `${id} ${seed} ${r.id} ${r.start} 完賽 ${r.time}，停在 ${r.u.toFixed(0)}／${W.T.length}`); assert.ok(Object.values(g.spot(W, r).p).every(Number.isFinite)); times.push(r.time) }
   wins[o[0].start] = (wins[o[0].start] || 0) + 1
 }

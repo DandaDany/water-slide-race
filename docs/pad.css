@@ -15,7 +15,6 @@ button[aria-pressed=true]{background:#ffd23f;color:#063b52}
 #looks{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 #looks button{padding:3px 0 5px;text-align:center;font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden}
 .face{display:block;aspect-ratio:1;border-radius:14px;background:#bfe6f7 url(avatars.jpg) 0 0/500% 200%;margin:0 3px 3px}
-#starts{display:grid;gap:6px}
 .row{display:flex;flex-wrap:wrap;gap:8px}.row button{flex:1 1 40%;font-size:14px;text-align:center}
 
 #race{touch-action:none;gap:8px;background:linear-gradient(#063b52 30%,var(--lane) 190%);position:relative;overflow:hidden}
@@ -25,7 +24,7 @@ button[aria-pressed=true]{background:#ffd23f;color:#063b52}
 #msg{min-height:1.5em;text-align:center;font-weight:700;font-size:17px}
 #pad{flex:1;border-radius:16px;background:#04293a80;display:grid;place-items:center;touch-action:none;font-size:15px}
 /* 提示都不是按鍵，手指碰到會直接穿過去 */
-#cue,#teach,.go-side{pointer-events:none;position:absolute;z-index:2}
+#cue,#teach,#grip,.go-side{pointer-events:none;position:absolute;z-index:2}
 #cue{left:50%;bottom:max(9%,env(safe-area-inset-bottom));transform:translateX(-50%);padding:12px 22px;border-radius:40px;background:#04384fd0;font-size:20px;font-weight:900;white-space:nowrap;text-align:center}
 #cue.now{background:#25d366;color:#04331a;font-size:30px}#cue.shake{background:#ffb020;color:#3b2400;animation:wag .12s infinite alternate}
 #ring{position:absolute;left:50%;top:50%;width:120px;height:120px;margin:-60px;border-radius:50%;border:6px solid #fff;opacity:0}
@@ -34,14 +33,19 @@ button[aria-pressed=true]{background:#ffd23f;color:#063b52}
 #teach>div{background:#04384fd8;border-radius:18px;padding:14px 4px 10px;display:grid;justify-items:center;gap:5px;border:3px solid #0000;font-size:14px}#teach b{font-size:14px;line-height:1.25}#teach span{color:#ffd23f;font-weight:900;font-size:17px}#teach .ok{border-color:#4dff8a;background:#0d7a45e0}
 #teach i{width:28px;height:50px;border-radius:7px;border:3px solid #fff;background:#49b8d8;margin:4px 0}
 #teach .tilt i{animation:tilt 2.4s ease-in-out infinite alternate}#teach .side i{animation:side 1.5s infinite}#teach .up i{animation:up 1.5s infinite}
+/* 起跑前：手機直拿站、平放躺，中間是搖手機集氣 */
+#grip{left:10px;right:10px;max-width:520px;margin:auto;bottom:max(14px,env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:8px;text-align:center}
+#grip>div{background:#04384fc8;border-radius:18px;height:112px;display:grid;align-content:center;justify-items:center;gap:8px;border:3px solid #0000;opacity:.75}#grip b{font-size:15px}#grip i{width:30px;height:54px;border-radius:7px;border:3px solid #fff;background:#49b8d8}
+#grip .lie i{transform:perspective(160px) rotateX(74deg);margin:-4px 0}#grip .on{border-color:#4dff8a;background:#0d7a45e0;opacity:1}
+#grip .wag{opacity:1;background:linear-gradient(0deg,#ff5a1f var(--p,0%),#04384fc8 0) border-box}#grip .wag i{animation:shake .16s infinite alternate}#grip.full .wag{border-color:#ffe14a}
 #alert{pointer-events:none;position:absolute;left:10px;right:10px;top:max(58px,calc(env(safe-area-inset-top) + 50px));z-index:3;border-radius:20px;padding:12px 14px;background:var(--c);color:#06202d;display:flex;gap:12px;align-items:center;box-shadow:0 8px 28px #0009;animation:drop .35s cubic-bezier(.2,1.6,.5,1)}
 #alert .icon{font-size:52px;line-height:1;animation:wob .35s infinite alternate}#alert b{font-size:21px;display:block;line-height:1.2}#alert em{margin-left:auto;font-style:normal;font-size:34px;font-weight:900}
 #flash{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:9}
 #haptic{position:fixed;left:-99px;top:0;opacity:0}
 [hidden]{display:none!important}
-@keyframes tilt{from{transform:rotate(-16deg)}to{transform:rotate(16deg)}}@keyframes side{0%,45%,80%,100%{transform:none}60%{transform:perspective(120px) rotateY(58deg) rotate(12deg)}}@keyframes up{0%,45%,80%,100%{transform:none}60%{transform:perspective(120px) rotateX(58deg) translateY(-9px)}}@keyframes wag{from{transform:translateX(-50%) rotate(-4deg)}to{transform:translateX(-50%) rotate(4deg)}}
+@keyframes shake{from{transform:translate(-5px,2px) rotate(-13deg)}to{transform:translate(5px,-2px) rotate(13deg)}}@keyframes tilt{from{transform:rotate(-16deg)}to{transform:rotate(16deg)}}@keyframes side{0%,45%,80%,100%{transform:none}60%{transform:perspective(120px) rotateY(58deg) rotate(12deg)}}@keyframes up{0%,45%,80%,100%{transform:none}60%{transform:perspective(120px) rotateX(58deg) translateY(-9px)}}@keyframes wag{from{transform:translateX(-50%) rotate(-4deg)}to{transform:translateX(-50%) rotate(4deg)}}
 @keyframes wob{from{transform:rotate(-5deg)}to{transform:rotate(5deg)}}@keyframes drop{from{transform:translateY(-130%)}}
 @media (orientation:landscape){
-  #starts{grid-template-columns:repeat(3,1fr)}#looks{grid-template-columns:repeat(10,1fr)}
+  #looks{grid-template-columns:repeat(10,1fr)}
 }
-@media (prefers-reduced-motion:reduce){#cue.shake,#alert .icon,#teach i{animation:none}}
+@media (prefers-reduced-motion:reduce){#cue.shake,#alert .icon,#teach i,#grip i{animation:none}}

@@ -2,13 +2,13 @@
 import * as THREE from 'three'
 import { V, C, G, U, part, merge, stick, propMat, airy, AIR } from './world.js'
 import { Body } from './body.js'
-import { BEAST, fur } from './beast.js'
-import { frame, skyAt, spotAt, bed, add, sub, mix, unit, cross, dot, smooth, clamp, curlAt, mergeAt, onWall, BOWL, HUB } from './tracks.js'
-import { spot, aim, legOf, legSpot, hazardX, HUG, FLY, COLORS, GEAR } from './game.js'
+import { BEAST, fur, coatMat } from './beast.js'
+import { frame, skyAt, spotAt, bed, add, sub, mix, unit, cross, dot, smooth, clamp, curlAt, mergeAt, onWall, HUB } from './tracks.js'
+import { spot, aim, legOf, legSpot, hazardX, padAt, leapOf, HUG, FLY, DIVE, COLORS, GEAR } from './game.js'
 const { sin, cos, abs, min, max, PI, floor, atan2, exp, random, hypot } = Math, TAU = PI * 2, M = new THREE.Matrix4(), X = V(), Y = V(), Z = V()
 /** 把座標框（位置、前、上、右）套到物件上；物件的正面朝 -z */
 export const stand = (o, F, s = 1) => { M.makeBasis(X.set(...F.r), Y.set(...F.n), Z.set(-F.f[0], -F.f[1], -F.f[2])).setPosition(...F.p); M.decompose(o.position, o.quaternion, o.scale); o.scale.setScalar(s) }
-const at = (T, k, u, x, y) => onWall(frame(T, k, u), x, y, curlAt(T, k, u)), floorOf = (T, k, u, x) => k >= BOWL || curlAt(T, k, u) ? 0 : bed(T.look, x) // 開放式水道的底是彎的，其他是平的或圓的
+const at = (T, k, u, x, y) => onWall(frame(T, k, u), x, y, curlAt(T, k, u)), floorOf = (T, k, u, x) => k === HUB || curlAt(T, k, u) ? 0 : bed(T.look, x) // 開放式水道的底是彎的，其他是平的或圓的
 const stripes = (a, b, n) => p => floor((atan2(p.x, p.z) / TAU + 1) * n) % 2 ? a : b
 
 // ───────── 零件庫 ─────────
@@ -32,13 +32,11 @@ const SHAPE = {
   jet: () => merge([part(G.ball(30, 16), p => p.y > .34 ? '#ffffff' : '#ff3f55', 0, { s: [.5, .36, 1.45], p: [0, .28, 0] }), part(G.ball(20, 12), '#1c2030', 7, { s: [.24, .17, .55], p: [0, .64, .45] }), part(G.ball(18, 12), '#ff3f55', 0, { s: [.33, .3, .5], p: [0, .58, -.5] }), part(G.ball(18, 12), '#9fe4ff', 0, { s: [.25, .2, .12], p: [0, .84, -.62] }), stick([-.42, .92, -.32], [.42, .92, -.32], .04, .04, '#20242e'), stick([0, .6, -.4], [0, .92, -.32], .06, .05, '#20242e'), ...[-1, 1].map(s => part(G.ball(14, 8), '#ffd23a', 0, { s: [.09, .06, .8], p: [s * .47, .3, .1] })), part(G.tube(.16, .16, .2, 14), '#49505f', 4, { p: [0, .22, 1.4], r: [PI / 2, 0, 0] })]),
   nut: () => merge([part(new THREE.SphereGeometry(1, 30, 12, 0, TAU, 0, PI / 1.8), '#7a4a26', 3, { s: [.165, .17, .18], p: [0, .12, .015], bump: .012 }), part(G.ring(.155, .016, 8, 36), '#fff6e2', 0, { p: [0, .1, .015], r: [PI / 2, 0, 0] }), ...[0, 2.1, 4.2].map(a => part(G.ball(10, 8), '#2c1a0e', 3, { p: [cos(a) * .045, .285 - .002, .015 + sin(a) * .045], s: [.018, .01, .018] }))]),
   stars: () => { const S = new THREE.Shape(); for (let i = 0; i < 10; i++) S[i ? 'lineTo' : 'moveTo'](sin(i * PI / 5) * (i % 2 ? .045 : .1), cos(i * PI / 5) * (i % 2 ? .045 : .1)); const g = new THREE.ExtrudeGeometry(S, { depth: .03, bevelEnabled: false }); return merge([0, 1, 2, 3, 4].map(i => part(g, '#ffd23a', 9, { p: [cos(i * TAU / 5) * .36, sin(i * 2.4) * .03, sin(i * TAU / 5) * .36], r: [0, -i * TAU / 5 + PI / 2, 0] }))) },
-  bomb: () => merge([part(G.ball(18, 12), '#38b0ff', 0, { s: .3 }), part(G.cone(.09, .14, 8), '#1f8fe0', 0, { p: [0, .33, 0] })]), soap: () => merge([part(G.box(.62, .26, .4), '#ffb3da', 0, {}), ...[0, 1, 2, 3, 4].map(i => part(G.ball(10, 8), '#ffffff', 0, { p: [sin(i * 2) * .3, .16 + i * .03, cos(i * 3) * .2], s: .09 + i * .012 }))]),
-  ink: () => merge([part(G.ball(16, 12), '#5a3fa8', 0, { s: [.26, .32, .26], p: [0, .12, 0] }), ...Array.from({ length: 6 }, (_, i) => stick([sin(i) * .16, -.08, cos(i) * .16], [sin(i) * .3, -.4, cos(i) * .3], .06, .03, '#6d50c0')), ...[-1, 1].map(s => part(G.ball(10, 8), '#ffffff', 0, { p: [s * .11, .16, -.2], s: .08 }))]),
 }
 let shapes, mat
 export const shape = n => {
   shapes ??= {}; mat ??= propMat(); const m = new THREE.Mesh(shapes[n] ??= SHAPE[n](), mat); m.castShadow = true
-  if (n === 'capy') m.add(fur('buddy', 10, .038, '260.')); if (n === 'diver') { const d = shape('duck'); d.scale.setScalar(.58); d.position.set(0, .9, .02); d.rotation.y = 0; m.add(d) }
+  if (n === 'capy') m.add(fur('buddy', 8, .036)); if (n === 'diver') { const d = shape('duck'); d.scale.setScalar(.58); d.position.set(0, .9, .02); d.rotation.y = 0; m.add(d) }
   return m
 }
 const glow = (color, o = .5) => new THREE.MeshBasicMaterial({ color: C(color).multiplyScalar(2.2), transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }) // 比白色還亮，才會有輝光
@@ -198,25 +196,29 @@ export class RiderView {
   constructor(cast, scene, r, drops, items) {
     this.r = r; this.scene = scene; this.drops = drops; this.cast = cast; this.items = items; this.body = new Body(cast, r.look); scene.add(this.body.root); this.hold = new THREE.Group(); scene.add(this.hold); this.on = {}; this.v = [0, 0, 0]; this.last = null; this.spin = 0; this.size = 1; this.flat = 0
     for (const n of ['ring', 'tube', 'kid', 'surf', 'float', 'jet', 'bowl', 'stars', 'capy']) { const m = this.on[n] = shape(n); m.visible = false; this.hold.add(m) } this.nut = shape('nut'); this.pal = shape('capy'); this.pal.scale.setScalar(.38); this.body.bones[2].add(this.nut, this.pal); this.pal.position.set(0, .48, .08)
+    this.bar = new THREE.Mesh(barG ??= merge([stick([-1.22, 0, 0], [1.22, 0, 0], .034, .034, '#dfe6e8', 4), ...[-1, 1].flatMap(s => [stick([s * .16, 0, 0], [s * .44, 0, 0], .043, .043, '#2b2f33', 7), part(G.tube(.115, .115, .2, 16), '#2b2f33', 4, { p: [s * 1.18, 0, 0] })])]), shape('duck').material); this.bar.castShadow = true; this.bar.visible = false; scene.add(this.bar); this.by = 1.9; this.pump = 0
     this.gull = gull(); this.gull.visible = false; scene.add(this.gull); this.blob = new THREE.Mesh(blobG, blobM); this.blob.renderOrder = 3; scene.add(this.blob); waveG ??= crest(); waveMat ??= waveM(); this.wave = new THREE.Mesh(waveG, waveMat); this.wave.visible = false; this.wave.renderOrder = 4; scene.add(this.wave)
     this.jets = new THREE.Mesh(new THREE.ConeGeometry(.34, 2.6, 14, 1, true).rotateX(PI / 2).translate(0, 0, 1.5), glow('#8ff0ff', .5)); this.jets.renderOrder = 6; this.hold.add(this.jets); this.wings = wings(); this.crown = crown(); for (const o of [this.wings, this.crown]) { o.frustumCulled = false; o.renderOrder = 5; o.visible = false; scene.add(o) } this.pitch = 0
   }
   update(W, dt, t) {
     const r = this.r, S = this.S = spot(W, r), b = this.body, done = r.time && r.after > .1, far = r.sea?.v && S.q < S.out, out = r.ko || far, act = r.atk
-    const pose = this.pose = r.sea ? far ? 'ko' : S.q < S.out ? 'fly' : 'hang' : r.time ? 'cheer' : r.ko ? 'ko' : act ? r.atk.kind : r.capy ? this.tall ? 'holdTall' : 'hold' : r.stun > t || r.dizzy > t ? 'dizzy' : r.hang > t ? 'hang' : r.carry?.kind === 'ufo' ? 'carry' : (r.hop || r.air && r.y > .35) && !this.own ? 'fly' : r.gear?.type === 'jet' ? 'drive' : r.gear?.type === 'surf' || r.surf > t ? 'stand' : this.own ? 'sit' : r.heavy > t ? 'sit' : r.gear?.type === 'float' ? 'lie' : r.pose === 'lie' && (r.pal || r.big > t || ['fat', 'burp', 'nut', 'pump', 'cold'].some(k => r.look2[k] > t)) ? 'sit' : r.pose, F = frame(W.T, r.k, r.u) // 身體有變化時坐起來，才看得到
-    this.spin = r.stun > t ? this.spin + dt * 11 : r.ko ? this.spin + dt * r.ko.side * 7 * max(.15, 1 - (t - r.ko.t) / r.ko.for) : this.spin * exp(-dt * 7); const trick = r.kick && t - r.kick < .75 ? (t - r.kick) / .75 : 0, lift = { surf: .22, float: .17, jet: .5 }[r.gear?.type] || 0, ride = r.surf > t && !r.air ? 2.05 * min(1, (r.surf - t) * 2, (3 - r.surf + t) * 3 + .1) : 0, float = .05 + .03 * sin(t * 7 + r.u) + lift + ride + (r.ko ? .25 * abs(sin((t - r.ko.t) * 9)) * max(0, 1 - (t - r.ko.t)) : 0)
+    const go = r.launch?.at != null && leapOf(W, r), lie = r.start === 'lie', pose = this.pose = r.launch ? !go ? lie ? 'plank' : 'bar' : go[0] === 'rise' ? lie ? 'crouch' : 'dip' : go[0] === 'run' ? 'run' : 'feet' : r.sea ? far ? 'ko' : S.q < S.out ? 'fly' : 'hang' : r.time ? r.after < DIVE ? 'feet' : 'cheer' : r.ko ? 'ko' : act ? r.atk.kind : r.capy ? this.tall ? 'holdTall' : 'hold' : r.stun > t ? 'dizzy' : r.hang > t ? 'hang' : r.carry?.kind === 'ufo' ? 'carry' : (r.hop || r.air && r.y > .35) && !this.own ? 'fly' : r.gear?.type === 'jet' ? 'drive' : r.gear?.type === 'surf' || r.surf > t ? 'stand' : this.own ? 'sit' : r.heavy > t ? 'sit' : r.gear?.type === 'float' ? 'lie' : r.pose === 'lie' && (r.pal || r.big > t || ['fat', 'burp', 'nut', 'pump', 'cold'].some(k => r.look2[k] > t)) ? 'sit' : r.pose, F = frame(W.T, r.k, r.u) // 身體有變化時坐起來，才看得到
+    this.spin = r.stun > t ? this.spin + dt * 11 : r.ko ? this.spin + dt * r.ko.side * 7 * max(.15, 1 - (t - r.ko.t) / r.ko.for) : this.spin * exp(-dt * 7); const trick = r.kick && t - r.kick < .75 ? (t - r.kick) / .75 : 0, gearUp = { surf: .22, float: .17, jet: .5 }[r.gear?.type] || 0, ride = r.surf > t && !r.air ? 2.05 * min(1, (r.surf - t) * 2, (3 - r.surf + t) * 3 + .1) : 0, float = r.launch ? 0 : r.time ? r.after < DIVE ? 0 : -.72 * b.tall + .05 * sin(t * 2.6 + r.slot) : .05 + .03 * sin(t * 7 + r.u) + gearUp + ride + (r.ko ? .25 * abs(sin((t - r.ko.t) * 9)) * max(0, 1 - (t - r.ko.t)) : 0)
     this.size += ((r.big > t ? 2.3 : 1) - this.size) * min(1, dt * 7); this.flat += ((r.flat > t ? 1 : 0) - this.flat) * min(1, dt * (r.flat > t ? 30 : 6)); b.tilt.scale.set(b.tall * (1 + .45 * this.flat), b.tall * (1 - .86 * this.flat), b.tall * (1 + .45 * this.flat))
     const up = r.kick && t - r.kick < .75 && !r.air ? sin(trick * PI) * 1.5 : 0, p = add(S.p, S.n, float + up); stand(b.root, { ...S, p }, this.size); if (this.spin) b.root.rotateY(this.spin); if (trick) b.root.rotateX(-trick * TAU); if (r.sea && S.q < S.out) b.root.rotateX(far ? (t - r.sea.t) * 9 : S.q * 14); if (r.steer && !r.hop && !r.ko) b.root.rotateZ(-r.steer * .16)
     if (act) { const g = W.riders.find(q => q.id === r.atk.to); if (g) { const d = sub(spot(W, g).p, S.p); b.root.rotateY(atan2(-dot(d, S.r), dot(d, S.f))) } } // 出手時轉向對方
     this.pitch += ((r.air ? clamp(r.vy * .05, -.55, .5) : 0) - this.pitch) * min(1, dt * 9); if (abs(this.pitch) > .01) b.root.rotateX(this.pitch) // 往上飛時仰起，往下掉時前傾
     const v = this.last ? sub(p, this.last).map(q => q / max(dt, .004)) : [0, 0, 0], a = sub(v, this.v).map(q => clamp(q / max(dt, .004), -60, 60)), push = V(a[0] * S.r[0] + a[1] * S.r[1] + a[2] * S.r[2], a[0] * S.n[0] + a[1] * S.n[1] + a[2] * S.n[2], -(a[0] * S.f[0] + a[1] * S.f[1] + a[2] * S.f[2])).multiplyScalar(.35); if (len3(v) > 130) push.set(0, 0, 0); this.v = v; this.last = p
-    b.update(pose, dt, { push, steer: r.steer || 0, look: clamp(-(r.vx || 0) * .08, -.5, .5), wave: r.v > 20 ? 1.2 : .8, flail: out ? .95 : r.stuck?.type === 'mate' ? .25 : 0 })
+    // 起跳前：手抓著橫桿，搖手機就拉單槓（站）或伏地挺身（躺）。橫桿會跟著身高和姿勢升降，起跳時往上彈開
+    const L0 = r.launch, wait = L0 && !go, hang = wait || go[0] === 'rise' && !lie; this.pump += ((L0 ? min(1, L0.pump * .8 + (wait ? r.power * .25 : 0)) : 0) - this.pump) * min(1, dt * 16); this.by += ((!wait ? go && go[0] === 'rise' && !lie ? 1.9 : 2.42 : lie ? .4 : 1.9 * b.tall) - this.by) * min(1, dt * (go ? 22 : 11)); if (!dt) this.by = lie ? .4 : 1.9 * b.tall; this.bar.visible = r.u < 40 && r.k < HUB; if (this.bar.visible) stand(this.bar, padAt(W.T, r.launch ? r.k : this.k0 ?? r.k, .4, this.by)); if (r.launch) this.k0 = r.k
+    if (wait && r.power > .5 && random() < dt * 40 * r.power) this.drops.burst(add(b.at(1, X).toArray(), S.r, (random() - .5) * .7), [0, 1.5, 0], 1, 1.2, r.power > .85 ? '#ffd23a' : '#ffffff', .05, .6)
+    b.update(pose, dt, { lift: wait ? this.pump * (lie ? .2 : .36) : 0, stride: pose === 'run' ? t * 25 : undefined, grip: hang ? [lie ? .3 : .27, this.by / b.tall, (.4 - L0.s) / b.tall] : null, push, steer: r.steer || 0, look: clamp(-(r.vx || 0) * .08, -.5, .5), wave: r.v > 20 ? 1.2 : .8, flail: out ? .95 : r.stuck?.type === 'mate' ? .25 : 0 })
     // 吃了東西，身體會變
     const L = b.look, ease = (k, on, s) => L[k].value += ((on ? 1 : 0) - L[k].value) * min(1, dt * s); ease('belly', r.look2.fat > t, 5); ease('pump', r.look2.pump > t, 6); ease('cold', r.look2.cold > t, 3); this.nut.visible = r.look2.nut > t; this.pal.visible = r.pal && !r.capy && !this.own
     if (L.belly.value > .05) L.belly.value *= 1 + .05 * sin(t * 15) * min(1, r.v / 30) * dt * 8; if (r.look2.burp > t && t > (this.burp || 0)) { this.burp = t + .42; const m = b.at(2, X).toArray(); this.drops.burst(add(add(m, S.n, .12), S.f, .2), add(S.f.map(q => q * (r.v + 5)), S.n, 3.4), 12, 2, '#fff3c4', .17, .9) } if (r.look2.cold > t && random() < dt * 20) this.drops.burst(add(b.at(2, X).toArray(), S.f, .2), add(S.f.map(q => q * r.v), S.n, .6), 1, .5, '#e9f6ff', .4, .5)
     // 身上的東西
-    stand(this.hold, { ...S, p }, this.size); if (this.spin) this.hold.rotateY(this.spin); const o = this.on, seat = b.seat; for (const n in o) o[n].visible = false; const lie = pose === 'lie'
-    if (r.ring) { o.ring.visible = true; o.ring.position.set(0, seat + (this.own ? -.12 : lie ? .08 : .1), lie ? .1 : .02); o.ring.rotation.set(lie ? -1.25 : .1, t * .6, 0, 'XYZ'); o.ring.scale.setScalar(.98) }
+    stand(this.hold, { ...S, p }, this.size); if (this.spin) this.hold.rotateY(this.spin); const o = this.on, seat = b.seat, flat = pose === 'lie'; for (const n in o) o[n].visible = false
+    if (r.ring) { o.ring.visible = true; o.ring.position.set(0, seat + (this.own ? -.12 : flat ? .08 : .1), flat ? .1 : .02); o.ring.rotation.set(flat ? -1.25 : .1, t * .6, 0, 'XYZ'); o.ring.scale.setScalar(.98) }
     if (r.stuck?.type === 'tube') { o.tube.visible = true; o.tube.position.set(0, seat + .05, .05); o.tube.rotation.set(.1 + sin(t * 9) * .1, t * 2, sin(t * 8) * .12); o.tube.scale.setScalar(.92) } if (r.stuck?.type === 'kid') { o.kid.visible = true; const q = this.hold.worldToLocal(b.at(1, X)); o.kid.position.set(q.x, q.y - .05, q.z + .42); o.kid.rotation.set(-.2, sin(t * 10) * .25, sin(t * 7) * .15); o.kid.scale.setScalar(.8) }
     if (r.heavy > t) { o.bowl.visible = true; o.bowl.position.set(0, seat + .34, -.42); o.bowl.rotation.y = 2.6; o.bowl.scale.setScalar(1.15) } if (r.ko) { o.stars.visible = true; const q = this.hold.worldToLocal(b.at(2, X)); o.stars.position.set(q.x, q.y + .38, q.z); o.stars.rotation.y = t * 7 } if (r.capy) { o.capy.visible = !this.own; o.capy.scale.setScalar(.8); o.capy.position.set(0, seat + .62, -.62); o.capy.rotation.set(0, 1.5, 0) } else if (r.pal && this.own && r.gear?.type === 'jet') { o.capy.visible = true; o.capy.scale.setScalar(.62); o.capy.position.set(.1, .5 + .03 * sin(t * 9), -1.35); o.capy.rotation.set(0, 1.9 + .25 * sin(t * 1.7), -(r.steer || 0) * .2) } // 水豚坐在車頭，側著臉看你
     // 被一起拉下水的人：抱著你的背不放
@@ -226,48 +228,41 @@ export class RiderView {
     // 海鷗、浪、影子
     this.gull.visible = !!r.sea && S.q > S.out - .13; if (this.gull.visible) { stand(this.gull, { ...S, p: add(p, [0, 1, 0], 2.25 + (S.q < S.out ? (S.out - S.q) * 30 : 0)) }, 1.15); for (const [i, s] of [[1, 1], [2, -1]]) this.gull.children[i].rotation.z = s * sin(t * 15) * .65 }
     this.wave.visible = r.surf > t; if (this.wave.visible) stand(this.wave, { ...S, p: add(S.p, S.f, -.7) }, .66 * min(1, (r.surf - t) * 2, (3 - r.surf + t) * 4 + .1))
-    const leg = r.carry?.kind === 'leg', air = r.hop || r.carry && !leg || r.sea; this.blob.visible = !air && !r.time && !this.own; if (this.blob.visible) { const bowl = r.k === BOWL; stand(this.blob, bowl || leg ? { ...S, p: add(S.p, S.n, (leg ? .05 : .17) - r.y) } : at(W.T, r.k, r.u, r.x, max(floorOf(W.T, r.k, r.u, r.x) + .05, .17))); const s = (lie ? .55 : .5) * (1 - min(.5, r.y * .12)) * this.size; this.blob.scale.set(s, 1, s * (lie ? 1.9 : 1.35)) }
+    const leg = r.carry?.kind === 'leg', air = r.hop || r.carry && !leg || r.sea; this.blob.visible = !air && !r.time && !r.launch && !this.own; if (this.blob.visible) { stand(this.blob, leg ? { ...S, p: add(S.p, S.n, .05 - r.y) } : at(W.T, r.k, r.u, r.x, max(floorOf(W.T, r.k, r.u, r.x) + .05, .17))); const s = (flat ? .55 : .5) * (1 - min(.5, r.y * .12)) * this.size; this.blob.scale.set(s, 1, s * (flat ? 1.9 : 1.35)) }
     // 水花
-    const d = this.drops, wet = !r.time && !air && !r.air && r.v > 8, fast = clamp((r.v - 8) / 34, 0, 1) * (r.ko ? .3 : 1), W1 = this.wings.material.uniforms, hot = Math.min(1, fast * .8 + (r.plusTo > t || r.gear ? .25 : 0) + abs(F.kr) * 1.5)
-    W1.k.value += ((wet ? hot : 0) - W1.k.value) * min(1, dt * (wet ? 7 : 16)); W1.lean.value = r.steer || 0; this.wings.visible = W1.k.value > .04 && !this.own; if (this.wings.visible) stand(this.wings, { ...S, p: add(S.p, S.n, .06 + lift) })
+    const d = this.drops, wet = !r.time && !r.launch && !air && !r.air && r.v > 8, fast = clamp((r.v - 8) / 34, 0, 1) * (r.ko ? .3 : 1), W1 = this.wings.material.uniforms, hot = Math.min(1, fast * .8 + (r.plusTo > t || r.gear ? .25 : 0) + abs(F.kr) * 1.5)
+    W1.k.value += ((wet ? hot : 0) - W1.k.value) * min(1, dt * (wet ? 7 : 16)); W1.lean.value = r.steer || 0; this.wings.visible = W1.k.value > .04 && !this.own; if (this.wings.visible) stand(this.wings, { ...S, p: add(S.p, S.n, .06 + gearUp) })
     if (wet && !this.own && random() < dt * 60 * fast) for (const s of [-1, 1]) d.burst(add(add(p, S.r, s * .45), S.f, .1), add(add(S.f.map(q => q * r.v * .7), S.r, s * (2.4 + r.v * .09 + max(0, -s * (r.steer || 0)) * 4)), S.n, 2.2 + r.v * .07), r.v > 32 ? 8 : 5, 2.6, '#f2feff', .032, .55)
     if (wet && !this.own && fast > .5 && random() < dt * 14) d.burst(add(p, S.f, -.9), S.f.map(q => q * r.v * .75), 1, 1.2, '#f4feff', .8, .45)
     if (r.ko && random() < dt * 30) d.burst(add(p, S.n, .2), add(S.f.map(q => q * r.v * .8), S.n, 3), 5, 3.5, '#f2feff', .09, .6) // 手腳亂甩，水花四濺
     if (r.air && r.y > .4 && random() < dt * 40) d.burst(p, S.f.map(q => q * r.v * .8), 2, 1.2, '#eafcff', .07, .6) // 身上甩下來的水
-    if (r.land && r.land !== this.landed) { this.landed = r.land; const k = clamp((r.slam || 6) / 9, .35, 1.6); d.splash(add(S.p, S.n, .15), S.f.map(q => q * r.v * .62), k); this.ring = { t, k }; b.vy -= (r.slam || 6) * .2 }
+    if (r.land && r.land !== this.landed) { this.landed = r.land; const k = clamp((r.slam || 6) / 9, .35, r.time ? .7 : 1.6); d.splash(add(S.p, S.n, .15), S.f.map(q => q * r.v * .62), k); if (r.time) for (const n of [0, 1]) d.burst(S.p, [0, 6 + n * 3, 0], 70, 4, '#f2feff', .035, 1); this.ring = { t, k }; b.vy -= (r.slam || 6) * .2 }
     this.crown.visible = !!this.ring && t - this.ring.t < .62; if (this.crown.visible &&= !this.own) { const q = (t - this.ring.t) / .62, c = this.crown.material.uniforms; c.lean.value = q; c.k.value = 1.1 - q * q * 1.1; stand(this.crown, { ...S, p: add(add(S.p, S.n, .05 - (r.air ? r.y : 0)), S.f, .5 - q * 3) }, .55 + this.ring.k * .55) }
     if (r.stats.hits !== this.hits) { if (this.hits !== undefined) d.burst(add(p, S.n, .6), S.f.map(q => q * 6), 34, 7, '#fff2b0', .14, .6); this.hits = r.stats.hits } if (r.got && r.got.t !== this.got) { this.got = r.got.t; d.burst(add(p, S.n, .8), S.f.map(q => q * r.v), 22, 4.5, HALO[r.got.type] || '#8fa8ff', .13, .6) } if (r.sea && !this.fell) { this.fell = 1; d.splash(p, [0, 4, 0], 1.4) } if (!r.sea) this.fell = 0; if (r.kick && r.kick !== this.kick) { this.kick = r.kick; d.burst(p, S.f.map(q => q * r.v), 40, 6, '#ffe27a', .13, .8) }
     const hurt = r.ko?.t || r.sea?.v && r.sea.t || r.flat > t && r.flat; if (hurt && hurt !== this.hurt) { this.hurt = hurt; this.burst = t; d.burst(add(p, S.n, .7), S.f.map(q => q * r.v * .5), 46, 8, '#ffe27a', .12, .7); d.burst(p, add(S.f.map(q => q * r.v * .6), S.n, 4), 46, 7, '#f2feff', .09, .8) } // 被打中：炸開
   }
   /** 每個畫面各自決定：身後的不畫 */
   detail(cam, far) { const p = this.last; if (!p) return; const to = X.set(p[0] - cam.position.x, p[1] - cam.position.y, p[2] - cam.position.z), d = to.length(), seen = d < 6 || d < far && to.dot(cam.getWorldDirection(Y)) > d * .3; this.body.root.visible = this.hold.visible = seen }
-  dispose() { this.body.dispose(); this.mate?.body.dispose(); for (const o of [this.hold, this.gull, this.blob, this.wave, this.wings, this.crown]) o.removeFromParent(); this.wings.material.dispose(); this.crown.material.dispose() }
+  dispose() { this.body.dispose(); this.mate?.body.dispose(); for (const o of [this.hold, this.bar, this.gull, this.blob, this.wave, this.wings, this.crown]) o.removeFromParent(); this.wings.material.dispose(); this.crown.material.dispose() }
 }
 const len3 = v => hypot(v[0], v[1], v[2])
 
-const merge3 = (...a) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(a.flatMap(x => [...x.toNonIndexed().attributes.position.array]), 3)); return g }
-/** 碰到水豚：抱起來、貼到臉上、逆光剪影。整段都掛在鏡頭上 */
+let whiskers, barG
+/** 碰到水豚：抱起來、舉高、臉貼到鏡頭上。掛在鏡頭前面，後面照樣是真的風景 */
 export class Hug {
   constructor(scene) {
-    this.g = new THREE.Group(); this.c = new THREE.Group(); this.g.visible = false; scene.add(this.g); const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .42, envMapIntensity: .8 }); m.onBeforeCompile = s => { airy(s); s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=.8;') }
-    this.head = new THREE.Mesh(BEAST.capy, m); this.fur = fur('capy', 13, .03, '400.'); this.c.add(this.head, this.fur); this.g.add(this.c)
-    // 深藍色的水道內壁，從身邊往後飛。貼著鏡頭圍一圈短短的，遠近用著色器騙出來，才不會跟真的水道互相穿過
-    const tube = merge3(new THREE.CylinderGeometry(.9, .9, 4.6, 48, 1, true).rotateX(PI / 2).translate(0, 0, -2), new THREE.CircleGeometry(.91, 48).translate(0, 0, -4.3))
-    this.wall = new THREE.Mesh(tube, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { t: U.t, detail: U.detail, glow: { value: 0 } }, vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec3 p;uniform float t,glow;uniform sampler2D detail;void main(){float a=atan(p.x,p.y),d=1./max(.02,length(p.xy)/max(.05,-p.z)),z=d*2.4+t*17.;vec4 w=texture2D(detail,vec2(a*.95,z*.05)),v=texture2D(detail,vec2(a*2.86+.3,z*.13+t*.2));float low=smoothstep(.35,-.9,cos(a)),ring=smoothstep(.1,.0,abs(fract(z/7.)-.5)*7.),far=smoothstep(1.5,9.,d);
-      vec3 c=mix(vec3(.003,.028,.17),vec3(.008,.09,.42),.35+.5*cos(a));c*=1.-.55*ring*(1.-far);c+=low*vec3(.04,.18,.34)*(v.r*.9+w.g*.8)+low*pow(v.g,3.)*.9*(1.-far);c=mix(c,vec3(.1,.38,.95),far*(.55+glow*.45));c+=glow*(vec3(.3,.7,1.2)*far*1.7+vec3(.02,.1,.3)*(1.-far));gl_FragColor=vec4(c,1.);}` })); this.wall.frustumCulled = false; this.g.add(this.wall)
-    this.lamp = new THREE.PointLight('#dff0ff', 0, 6, 1.4); this.lamp.position.set(-.7, .9, .35); this.g.add(this.lamp)
+    this.g = new THREE.Group(); this.c = new THREE.Group(); this.g.visible = false; scene.add(this.g)
+    this.c.add(new THREE.Mesh(BEAST.capy, coatMat()), fur('capy', 16, .026, 1, .008), new THREE.Mesh(whiskers ??= merge([-1, 1].flatMap(s => Array.from({ length: 9 }, (_, i) => { const a = [s * (.05 + .006 * (i % 3)), -.012 - .013 * (i / 3 | 0), -.165 + .016 * (i % 3)], b = [s * (.1 + .01 * (i % 3)), a[1] - .004 * i + .012, a[2] + .012], c = [s * (.15 + .012 * (i % 4)), b[1] - .02 - .003 * i, b[2] + .035]; return [stick(a, b, .0009, .0007, '#cfc3b0'), stick(b, c, .0007, .0002, '#e8dfd0')] }).flat())), shape('duck').material)); this.g.add(this.c)
   }
-  /** q 是抱了幾秒；回傳手要放哪裡用的姿勢強度 */
+  /** q 是抱了幾秒 */
   pose(cam, r, t) {
     const q = r.capy ? t - r.capy.t : 9; this.g.visible = q < HUG; if (!this.g.visible) return; this.g.position.copy(cam.position); this.g.quaternion.copy(cam.quaternion); const tall = cam.aspect < 1 ? 1 : 0
-    // 一開始濕背塞滿畫面 → 雙手舉起來看側臉 → 臉貼到鏡頭 → 逆光剪影
-    const K = [[0, -.1, -.35, -.5, 3.0, .5, .1], [.35, .02, -.2, -.44, 2.9, .35, 0], [.95, -.05, -.06, -.95, 1.85, .06, .05], [2.3, .03, -.02, -.84, 1.62, .0, -.05], [2.75, .1, .01, -.4, 1.35, .04, .05], [3.3, .06, .01, -.35, 1.32, -.05, -.06], [3.75, 0, .0, -.72, 1.5, 0, 0], [HUG, .02, .06, -.98, 1.72, .05, .03]], i = max(0, K.findLastIndex(k => q >= k[0])), a = K[i], b = K[i + 1] || a, w = smooth((q - a[0]) / (b[0] - a[0] || 1)), k = a.map((v, j) => v + (b[j] - v) * w), dark = smooth((q - 3.5) / .5)
-    this.c.position.set(k[1] + sin(t * 9) * .008, k[2] + sin(t * 11.3) * .012, k[3] - tall * .12); this.c.rotation.set(k[5], k[4] + sin(t * 1.7) * .06, k[6]); this.c.scale.setScalar(1.35); this.dark = dark; for (const m of [this.head.material, this.fur.material]) m.color.setScalar(.62 * (1 - .97 * dark)), m.envMapIntensity = .8 * (1 - dark); this.wall.material.uniforms.glow.value = dark; this.lamp.intensity = 2.6 * (1 - dark)
+    // 一開始濕背塞滿畫面 → 雙手舉起來看側臉 → 臉貼到鏡頭 → 慢慢轉過去看風景
+    const K = [[0, -.1, -.35, -.5, 3.0, .5, .1], [.35, .02, -.2, -.44, 2.9, .35, 0], [.95, -.05, -.06, -.95, 1.85, .06, .05], [2.3, .03, -.02, -.84, 1.62, .0, -.05], [2.75, .1, .01, -.4, 1.35, .04, .05], [3.3, .06, .01, -.35, 1.32, -.05, -.06], [3.75, 0, -.08, -.85, 2.2, 0, 0], [HUG, .02, -.16, -1.05, 2.9, .05, .03]], i = max(0, K.findLastIndex(k => q >= k[0])), a = K[i], b = K[i + 1] || a, w = smooth((q - a[0]) / (b[0] - a[0] || 1)), k = a.map((v, j) => v + (b[j] - v) * w)
+    this.c.position.set(k[1] + sin(t * 9) * .008, k[2] + sin(t * 11.3) * .012, k[3] - tall * .12); this.c.rotation.set(k[5], k[4] + sin(t * 1.7) * .06, k[6]); this.c.scale.setScalar(1.35)
   }
   hide() { this.g.visible = false }
-  /** 只畫圖層 1：抱水豚時整個畫面被擋住，後面的世界不用畫 */
-  only(...more) { for (const o of [this.g, ...more]) o.traverse(q => q.layers.enable(1)) }
-  dispose() { this.g.removeFromParent(); this.head.material.dispose(); this.wall.geometry.dispose(); this.wall.material.dispose() }
+  dispose() { this.g.removeFromParent(); this.c.children[0].material.dispose() }
 }
 
 /** 障礙、遞道具的人、洗澡的阿伯 */
@@ -290,7 +285,7 @@ export class Items {
   people(cast, looks, n) { for (const b of [...this.crew, ...this.men]) b.body.dispose(); const make = id => { const body = new Body(cast, id); body.root.visible = false; this.g.add(body.root); return { body, it: null } }; this.crew = looks.slice(0, n).map(make); this.men = [0, 1].map(() => { const m = make('grandpa'), c = propOf('cap', capG); m.body.bones[2].add(c); return m }); this.near = [] }
   /** who：真人選手，用來決定誰該出現、障礙什麼時候動起來 */
   update(t, dt = 0, who = []) {
-    const { W } = this, T = W.T, now = W.t, close = (it, far) => who.some(r => it.u > r.u - 9 && it.u < r.u + far && (r.k === it.k || it.side && r.k < BOWL && abs(r.k - it.k) < 2))
+    const { W } = this, T = W.T, now = W.t, close = (it, far) => who.some(r => it.u > r.u - 9 && it.u < r.u + far && (r.k === it.k || it.side && r.k < HUB && abs(r.k - it.k) < 2))
     for (const [it, o] of this.list) {
       const u = o.userData; o.visible = it.gone <= now; if (u.dock) u.dock.visible = true
       if (it.supply) {
@@ -320,7 +315,7 @@ export class Items {
   lookOf(id) { return this.crew.find(q => q.it?.id === id)?.body.id || this.crew[id % this.crew.length]?.body.id }
   /** 只畫附近的 */
   /** near：第一人稱時，貼到臉上的大東西先收起來，鏡頭才不會跑進去 */
-  range(u, near0 = -14) { for (const [it, o] of this.list) { const near = it.u > u + (['plug', 'seal'].includes(it.type) ? near0 : -14) && it.u < u + 170; o.visible = o.visible && near; if (it.type === 'capy' && o.userData.m) o.userData.m.children[0].visible = it.u < u + 45; if (o.userData.dock) o.userData.dock.visible = near } }
+  range(u, near0 = -14) { for (const [it, o] of this.list) { const near = it.u > u + (near0 > 1 || ['plug', 'seal'].includes(it.type) ? near0 : -14) && it.u < u + 170; o.visible = o.visible && near; if (it.type === 'capy' && o.userData.m) o.userData.m.children[0].visible = it.u < u + 45; if (o.userData.dock) o.userData.dock.visible = near } }
   dispose() { this.g.removeFromParent(); for (const q of [...this.crew, ...this.men]) q.body.dispose(); for (const [, o] of this.list) o.userData.halo?.material.dispose() }
 }
 

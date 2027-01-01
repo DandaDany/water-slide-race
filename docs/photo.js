@@ -6,7 +6,7 @@ export const LAYERS = {
   candy: ['grass', 'moss', 'sand', 'crag', 'rockB', 'bamboo', 'palm', 'rust'], sunset: ['mesa', 'sand', 'sand', 'cliff', 'rockC', 'plank', 'palm', 'rust'],
   sky: ['snow', 'snow', 'snow', 'cliff', 'rockA', 'plank', 'pine', 'rust'], ocean: ['sand', 'reef', 'reef', 'reef', 'rockB', 'plank', 'pine', 'rust'],
 }
-const SKY = { candy: 'sky-day', sunset: 'sky-dusk', sky: 'sky-snow' }, SIZE = Math.min(screen.width, screen.height) < 600 ? 512 : 1024
+const SKY = { candy: 'sky-day', sunset: 'sky-dusk', sky: 'sky-snow' }, SIZE = document.body.dataset.weak ? 256 : Math.min(screen.width, screen.height) < 600 ? 512 : 1024
 /** 貼在材質的片段著色器開頭；pc 是顏色，pb 是 (法線x, 法線y, 粗糙度, 高度) */
 export const PHOTO = `uniform sampler2DArray pA,pB;vec3 pc(vec2 u,float l){vec3 c=texture(pA,vec3(u,l)).rgb;return c*c;}vec4 pb(vec2 u,float l){vec4 b=texture(pB,vec3(u,l));return vec4(b.xy*2.-1.,b.zw);}
 vec3 lean(vec2 uv,vec2 n){vec3 p=-vViewPosition,a=dFdx(p),b=dFdy(p);vec2 c=dFdx(uv),d=dFdy(uv);float e=c.x*d.y-c.y*d.x;if(abs(e)<1e-14)return vec3(0.);float s=sign(e);vec3 T=(a*d.y-b*c.y)*s,B=(b*c.x-a*d.x)*s;return T*n.x*inversesqrt(max(dot(T,T),1e-20))+B*n.y*inversesqrt(max(dot(B,B),1e-20));}

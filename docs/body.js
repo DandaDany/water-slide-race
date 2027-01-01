@@ -64,6 +64,12 @@ const POSE = {
   hold: { y: .13, torso: [0, .98, .18], head: [0, 1, -.05], arm: [.3, .16, -.95], fore: [-.3, .42, -.86], leg: [.3, .2, -.94], shin: [.1, -.24, -.97] },
   wash: { y: .84, torso: [0, 1, .08], head: [0, 1, .1], arm: [.75, .62, .1], fore: [-.75, .55, .35], leg: [.3, -.95, 0], shin: [.05, -1, .05], L: { arm: [-.7, -.5, -.3], fore: [.75, .1, -.6] } },
   cling: { y: .2, torso: [0, .32, -.95], head: [0, .9, -.45], arm: [.35, .1, -.94], fore: [-.3, .05, -.95], leg: [.2, -.05, .98], shin: [.1, .2, .97] },
+  bar: { y: .88, torso: [0, 1, .06], head: [0, 1, -.1], arm: [.3, .95, 0], fore: [-.05, 1, 0], leg: [.12, -1, -.02], shin: [.02, -1, .12] },
+  dip: { y: .5, torso: [0, 1, -.1], head: [0, 1, .1], arm: [.3, .95, 0], fore: [-.05, 1, 0], leg: [.34, -.25, -.9], shin: [.04, -.9, .5] },
+  plank: { y: .15, torso: [0, .34, -.94], head: [0, .9, -.4], arm: [.5, .1, -.85], fore: [-.2, .2, -.95], leg: [.13, -.02, 1], shin: [.05, 0, 1] },
+  crouch: { y: .5, torso: [0, .78, -.62], head: [0, 1, -.2], arm: [.4, -.6, .7], fore: [.1, -.3, .95], leg: [.3, -.2, -.93], shin: [.05, -.9, .5] },
+  run: { y: .84, torso: [0, .95, -.3], head: [0, 1, -.02], arm: [.2, -.8, 0], fore: [-.05, .3, -1], leg: [.05, -1, 0], shin: [0, -1, .3] },
+  feet: { y: .5, torso: [0, .74, .68], head: [0, 1, .02], arm: [.72, .7, .1], fore: [.42, .9, -.05], leg: [.14, .2, -.97], shin: [.05, .06, -1] }, // 腳先進水道
   drive: { y: .5, torso: [0, .88, -.47], head: [0, 1, .1], arm: [.42, -.42, -.8], fore: [.05, -.12, -1], leg: [.56, -.3, -.77], shin: [.2, -.9, .4] },
 }
 const REST = BONES.map(b => V(...b.end).sub(V(...b.at)).normalize()), LIMB = [['arm', 3, 5], ['fore', 4, 6], ['leg', 7, 9], ['shin', 8, 10]]
@@ -79,21 +85,25 @@ export class Body {
     this.snap = true
   }
   /** pose 姿勢名；push 是身體感受到的加速度（自己的座標）；steer 左右傾；look 頭往左右看 */
-  update(pose, dt, { push = V(), steer = 0, look = 0, wave = 1, flail = 0 } = {}) {
+  update(pose, dt, { push = V(), steer = 0, look = 0, wave = 1, flail = 0, lift = 0, stride, grip } = {}) {
     const P = POSE[pose] || POSE.sit, t = this.t += dt, d = this.dir, fly = pose === 'fly' || pose === 'carry' ? 1 : .35, n = min(4, Math.ceil(dt / .012)), h = dt / n || 0
     const goal = (k, [x, y, z], s = 1, stiff = 130, damp = 13, loose = .012) => { const g = V(x * s, y, z).normalize(), v = this.vel[k], a = d[k]; if (this.snap) { a.copy(g); return } for (let i = 0; i < n; i++) { v.addScaledVector(g.clone().sub(a), stiff * h).addScaledVector(v, -damp * h).addScaledVector(push, -loose * stiff * .1 * h); a.addScaledVector(v, h) } a.normalize() }
     const sway = (f, a, p = 0) => sin(t * f + p) * a * wave
     this.yaw += ((P.yaw || 0) - this.yaw) * (this.snap ? 1 : 1 - exp(-dt * 9)); const c = cos(this.yaw), s = sin(this.yaw), spin = v => [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c]
     goal('torso', [P.torso[0] + steer * .3, P.torso[1], P.torso[2]], 1, 95, 11, .03); goal('head', [P.head[0] + steer * .12 + sway(2.1, .05), P.head[1], P.head[2] + sway(3.3, .03)], 1, 75, 8, .05)
     LIMB.forEach(([name], n) => { for (const m of [1, -1]) {
-      let v = m < 0 ? P.L?.[name] || [-P[name][0], P[name][1], P[name][2]] : P[name]; v = P.yaw ? spin(v) : v; const up = n < 2, w = flail && (f => flail * sin(t * f + m * 2.1 + n * 1.7)) // flail：暈倒或被打飛時，手腳亂甩
+      let v = m < 0 ? P.L?.[name] || [-P[name][0], P[name][1], P[name][2]] : P[name]; if (stride !== undefined) { const a = stride + (m > 0 ? 0 : Math.PI), s = sin(a), up = max(0, cos(a)); v = [[.25 * m, -.8, .75 * s], [-.1 * m, .35 + .4 * s, -.9], [.05 * m, -1, -.95 * s], [0, -1 + .5 * up, .25 - .95 * s + 1.5 * up]][n] } v = P.yaw ? spin(v) : v; const up = n < 2, w = flail && (f => flail * sin(t * f + m * 2.1 + n * 1.7)) // flail：暈倒或被打飛時，手腳亂甩
       goal(name + (m > 0 ? 'R' : 'L'), [v[0] + (up ? steer * .2 : 0) + (w && w(13)), v[1] + (up ? sway(9 * fly + 3, .1 * fly + .04, m + (name === 'fore')) : sway(6, .05 * fly, m * 2)) + (w && abs(w(10.3))), v[2] + (up ? sway(7, .06, m * 2) : sway(8, .12 * fly, m)) + (w && w(11.7) * .7)], 1, up ? 100 : 130, up ? 8 : 12, up ? .05 : .02)
     } })
     goal('hair', [sway(9, .16), -.72, .7 + sway(13, .1)], 1, 60, 4.5, .1)
-    this.vy += ((P.y - this.y) * 120 - this.vy * 13) * min(.03, dt); this.y = max(.04, this.y + this.vy * min(.03, dt)); if (this.snap) { this.y = P.y; this.vy = 0 }
+    this.vy += ((P.y + lift - this.y) * 120 - this.vy * 13) * min(.03, dt); this.y = max(.04, this.y + this.vy * min(.03, dt)); if (this.snap) { this.y = P.y + lift; this.vy = 0 }
     // 方向轉成骨頭旋轉：軀幹先轉，四肢再扣掉軀幹的旋轉
     const q = this.q, yaw = Q().setFromAxisAngle(UP, this.yaw), T = Q().setFromUnitVectors(UP, d.torso), H = Q().setFromUnitVectors(UP, d.head)
     q[0].copy(T).multiply(yaw); q[1].copy(T).slerp(H, .25).multiply(yaw); q[2].copy(H).multiply(Q().setFromAxisAngle(UP, (P.face ? this.yaw * .12 : this.yaw) + look))
+    if (grip) for (const m of [-1, 1]) { // 手抓住橫桿：從肩膀到握點，兩段手臂自己彎
+      const a = V(m * .2, .265, .012).applyQuaternion(q[1]).add(V(0, .16, 0).applyQuaternion(q[0])), to = V(m * grip[0], grip[1] - this.y, grip[2]).sub(a), D = min(.53, max(.12, to.length())), u = to.normalize(), x = (.25 ** 2 - .3 ** 2 + D * D) / (2 * D), pole = V(m, -.45, .25); pole.addScaledVector(u, -pole.dot(u)).normalize()
+      const el = u.clone().multiplyScalar(x).addScaledVector(pole, Math.sqrt(max(0, .0625 - x * x))), k = m > 0 ? 'R' : 'L'; d['arm' + k].copy(el).normalize(); d['fore' + k].copy(u).multiplyScalar(D).sub(el).normalize(); this.vel['arm' + k].set(0, 0, 0); this.vel['fore' + k].set(0, 0, 0)
+    }
     for (const [name, l, r] of LIMB) for (const [i, k] of [[l, 'L'], [r, 'R']]) q[i].setFromUnitVectors(REST[i].clone().applyQuaternion(yaw), d[name + k]).multiply(yaw)
     q[11].copy(H).multiply(Q().setFromUnitVectors(REST[11], d.hair))
     BONES.forEach((b, i) => { this.bones[i].quaternion.copy(b.up < 0 ? q[0] : q[b.up].clone().invert().multiply(q[i])) })

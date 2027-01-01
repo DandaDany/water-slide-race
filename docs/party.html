@@ -16,10 +16,11 @@ canvas{position:fixed;inset:0;display:block;width:100vw;height:100vh}
 .view .kmh::after{content:' km/h';font-size:.5em}.view .kmh{position:absolute;right:1.4vw;bottom:1.6vh;font-size:calc(var(--f)*1.35);font-weight:900;font-style:italic;line-height:1}.view .kmh small{font-size:.4em}
 .view .stam{position:absolute;left:1.4vw;bottom:2vh;width:min(38%,300px);height:calc(var(--f)*.4);border-radius:1em;background:#04384fa0;box-shadow:0 0 0 2px #fffc;overflow:hidden}.view .stam i{display:block;height:100%;border-radius:1em;background:linear-gradient(90deg,#ff7a4a,#ffd23f 45%,#46e08a)}
 .view .toast{position:absolute;left:0;right:0;top:24%;text-align:center;font-size:var(--f);font-weight:900;transition:opacity .2s,transform .2s}
-.view .splat{position:absolute;inset:0;opacity:0;transition:opacity .5s;background:radial-gradient(circle at 30% 35%,var(--c) 0 12%,#0000 13%),radial-gradient(circle at 66% 28%,var(--c) 0 9%,#0000 10%),radial-gradient(circle at 52% 60%,var(--c) 0 16%,#0000 17%),radial-gradient(circle at 80% 66%,var(--c) 0 11%,#0000 12%),radial-gradient(circle at 18% 72%,var(--c) 0 10%,#0000 11%)}
+.view .stam.power{left:14%;right:14%;width:auto;bottom:9%;height:calc(var(--f)*.7)}.view .stam.power i{background:linear-gradient(90deg,#ffe14a,#ff7a2a 60%,#ff2f2f)}.view .stam.full{animation:full .14s infinite alternate}@keyframes full{from{box-shadow:0 0 0 3px #fff,0 0 12px #ff7a2a}to{box-shadow:0 0 0 5px #ffe14a,0 0 34px #ff5a1f;transform:scale(1.03)}}
 #map{position:fixed;left:50%;bottom:1.4vh;width:min(36vw,560px);height:8px;margin-left:calc(min(36vw,560px)/-2);border-radius:5px;background:#04384f90;box-shadow:0 0 0 2px #fff9}
 #map .face{position:absolute;top:-11px;margin-left:-14px;font-size:28px;transition:left .1s linear}
 #count{position:fixed;inset:0;display:grid;place-items:center;font-size:26vh;font-weight:900;text-shadow:0 8px 30px #04384fb0;pointer-events:none}
+.ready .kmh{opacity:0}.ready:has(.views1) #count{inset:0 0 66%;font-size:22vh}
 #intro{position:fixed;left:5vw;bottom:9vh;text-shadow:0 3px 14px #04384fe0;pointer-events:none}#intro b{display:block;font-size:min(9vw,15vh);line-height:1.05;font-weight:900}#intro span{font-size:min(2.4vw,4vh);font-weight:700}
 .panel{position:fixed;left:3vw;top:50%;transform:translateY(-50%);width:min(680px,94vw);max-height:95vh;overflow:auto;background:#053f58ee;border-radius:24px;padding:22px 28px}
 #final{left:auto;right:3vw;width:min(600px,94vw)}
@@ -44,11 +45,11 @@ h1{margin:0 0 4px;font-size:40px;line-height:1.15}h2{margin:16px 0 6px;font-size
 <div id="count"></div>
 <div id="intro" hidden><span id="introTop"></span><b id="introName"></b></div>
 <section id="lobby" class="panel" hidden>
-  <h1>滑水道競速</h1><p>三關定勝負，最後一關是驚喜關，分數加倍。</p>
+  <h1>滑水道競速</h1><p>三關定勝負，最後一關是驚喜關，分數加倍。起跑前手機直拿是站、平放是躺，倒數時用力搖集氣。</p>
   <div class="join"><img src="/qr.svg" alt="手機掃描加入的 QR Code"><div>手機連同一個 Wi-Fi，掃描加入，再選角色。<small>跳出憑證警告時，選「進階／顯示詳細資訊」再繼續前往。</small><small>不想過警告就用觸控版：<span id="touch"></span></small></div></div>
   <h2>玩家（最多 4 人，人數就是水道數，不足 4 人由電腦補）</h2><ul id="people" class="rows"></ul>
   <h2>規則</h2><p>水道長短、快慢都不同，要自己猜。事件預告只出現在手機上，剛撞過人的可能收到假消息。</p>
-  <p class="keys">沒手機：空白鍵加入，再按一次準備。← → 閃躲，↑ 跳，A／D 換水道，X 甩掉，C 換角色，Q 換起始姿勢。</p>
+  <p class="keys">沒手機：空白鍵加入，再按一次準備。← → 閃躲，↑ 跳，A／D 換水道，X 搖（集氣、甩掉），C 換角色，Q 換站或躺。</p>
 </section>
 <section id="score" class="panel" hidden><h1 id="scoreTitle"></h1><ul id="scoreRows" class="rows"></ul><h2>揭曉：每條水道的真正長度和流速</h2><div id="lanes" class="lanes"></div><p id="lies" class="keys"></p><p id="next" class="keys"></p></section>
 <section id="final" class="panel" hidden><h1 id="finalTitle"></h1><div id="shame" hidden></div><ul id="finalRows" class="rows"></ul><h2>特別獎</h2><ul id="awards" class="rows"></ul><p class="keys">手機按「再來一場」，全部準備好就開始。</p></section>

@@ -17,19 +17,45 @@ function thin(g, s) {
   for (let i = 0; i < I.count; i += 3) { const a = rep[I.getX(i)], b = rep[I.getX(i + 1)], c = rep[I.getX(i + 2)]; if (a !== b && b !== c && a !== c && f.getX(a) + f.getX(b) + f.getX(c) > .08) out.push(a, b, c) }
   return new THREE.BufferAttribute(Uint16Array.from(out), 1)
 }
-/** 毛。layers 層數，long 毛長，fine 毛的粗細（越大越細） */
-export function fur(name, layers, long, fine) {
-  const key = [name, layers, long, fine].join(); made[key] ??= coat(name, layers, long, fine); const o = new THREE.Mesh(...made[key]); o.frustumCulled = false; return o
-}
-function coat(name, layers, long, fine) {
-  const g = new THREE.InstancedBufferGeometry(), b = BEAST[name]; g.index = thin(b, .014); for (const k in b.attributes) g.setAttribute(k, b.attributes[k]); g.instanceCount = layers
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .45, envMapIntensity: .7 })
-  m.onBeforeCompile = s => {
-    airy(s); s.uniforms.t = U.t; s.uniforms.hush = U.hush; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float fur;varying vec3 vP,vD;varying float vH,vF;uniform float t,hush;').replace('#include <begin_vertex>', `float h=(${(layers - 1).toFixed(1)}-float(gl_InstanceID)+hush)/${layers.toFixed(1)};vec3 dir=vec3(0.,-.5,1.);dir=normalize(dir-normal*dot(dir,normal)+1e-4);vP=position;vH=h;vF=fur;vD=normalize(normalMatrix*mix(dir,normal,.25));vec3 transformed=position+(normal*h*(1.-.35*h)+dir*h*h*1.5+vec3(sin(t*3.+position.z*9.),0.,0.)*h*h*.12)*fur*${long};`)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vP,vD;varying float vH,vF;float h3(vec3 p){p=fract(p*.3183+vec3(.1,.27,.43));p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
-      vec4 cell(vec3 p){vec3 i=floor(p-.5),f=p-i;float d=9.;vec3 id=i;for(int z=0;z<2;z++)for(int y=0;y<2;y++)for(int x=0;x<2;x++){vec3 o=vec3(x,y,z),q=o+.12+.76*vec3(h3(i+o),h3(i+o+7.3),h3(i+o+13.1))-f;float e=dot(q,q);if(e<d){d=e;id=i+o;}}return vec4(id,sqrt(d));}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\nif(vF<.03)discard;vec3 st=vec3(1.,.9,.17)*${fine};vec4 c=cell(vP*st);if(c.w>mix(.62,.16,min(1.,vH*.87)))discard;vec4 w=cell(vP*st*.27+3.);float r=h3(c.xyz),tall=(.45+.55*r)*(.7+.45*(1.-w.w));if(c.w>mix(.62,.16,vH/tall)||vH>tall)discard; // 一根一根的毛，越往尖端越細；濕毛黏成束\n      diffuseColor.rgb*=mix(.28,1.25,vH)*(.75+.5*h3(w.xyz+3.));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.56,.3),smoothstep(.55,1.,vH)*r*.55);`)
-      .replace('#include <opaque_fragment>', `vec3 V=normalize(vViewPosition),D=normalize(vD);float sp=0.;\n#if NUM_DIR_LIGHTS>0\nfloat dh=dot(D,normalize(V+directionalLights[0].direction));sp=pow(max(0.,1.-dh*dh),38.)*.5;\n#endif\nfloat rim=pow(1.-abs(dot(normal,V)),2.5);outgoingLight+=vec3(.95,.97,1.)*sp*vH*.35*min(1.,diffuseColor.r*9.)+diffuseColor.rgb*rim*.5;\n#include <opaque_fragment>`)
+/** 一張畫滿細毛的貼圖：紅＝這裡的毛有多高、綠＝這根毛的深淺、藍＝從毛根到毛尖走了多少。四邊接得起來 */
+let hairs; const hairT = { get value() { return hairs ??= comb() } }
+function comb() {
+  const N = 512, d = new Uint8Array(N * N * 4); let s = 7; const R = () => (s = s * 16807 % 2147483647) / 2147483647
+  for (let i = 0; i < 5200; i++) {
+    const x = R() * N, y = R() * N, L = 46 + R() * 62, w = 1.5 + R() * 1.6, tall = .4 + .6 * R(), tone = R() * 255, lean = (R() - .5) * 16 + Math.sin(x * .049 + y * .024) * 9, curl = (R() - .5) * 12 // 鄰近的毛往同一邊倒，才像一束一束
+    for (let j = 0; j < L; j++) { const q = j / L, r = w * (1 - q * .75), cx = x + lean * q + curl * q * q; for (let k = Math.ceil(cx - r); k <= cx + r; k++) { const e = (k - cx) / r, h = 255 * tall * (1 - e * e * .6) * min(1, q * 7) * (1 - .55 * q), o = (((k % N) + N) % N + (y + j & N - 1) * N) * 4; if (h > d[o]) { d[o] = h; d[o + 1] = tone; d[o + 2] = q * 255 } } }
   }
-  m.customProgramCacheKey = () => 'fur' + layers + long + fine; return [g, m]
+  for (let i = 3; i < d.length; i += 4) d[i] = 255
+  const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t
+}
+// 毛往後順：繞著身體的軸攤開貼圖，鼻頭正面改用正投影。回傳 (高度, 深淺, 根到尖)
+const COMB = `uniform sampler2D hairT;varying vec3 vP,vO;varying float vF;
+  vec3 comb(float big){vec2 a=vec2(atan(vP.x,vP.y+.03)*.7957747*big,vP.z*8.5),b=vec2(vP.x,-vP.y)*8.5;float f=smoothstep(.62,.86,-vO.z);vec2 u=f>.5?b:a;vec3 h=textureGrad(hairT,u,dFdx(f>.5?b:vec2(vP.x+vP.y,vP.z)*8.5),dFdy(f>.5?b:vec2(vP.x+vP.y,vP.z)*8.5)).rgb;return h;}
+  vec3 coat(vec3 c,vec3 h,float top){float k=mix(.34,1.18,smoothstep(0.,.75,max(top,h.r)));c*=k*(.72+.56*h.g);return mix(c,c*vec3(1.45,1.36,1.2)+vec3(.018,.014,.009),smoothstep(.45,1.,h.b)*h.g*.6);}`
+/** 毛。layers 層數，long 毛長，big 身體多粗（毛要畫幾圈），cell 網格多細 */
+export function fur(name, layers, long, big = 1, cell = .014) {
+  const key = [name, layers, long, big].join(); made[key] ??= shells(name, layers, long, big, cell); const o = new THREE.Mesh(...made[key]); o.frustumCulled = false; return o
+}
+function shells(name, layers, long, big, cell) {
+  const g = new THREE.InstancedBufferGeometry(), b = BEAST[name]; g.index = thin(b, cell); for (const k in b.attributes) g.setAttribute(k, b.attributes[k]); g.instanceCount = layers
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .62, envMapIntensity: .65 })
+  m.onBeforeCompile = s => {
+    airy(s); Object.assign(s.uniforms, { t: U.t, hush: U.hush, hairT })
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float fur;varying vec3 vP,vO,vD;varying float vH,vF;uniform float t,hush;').replace('#include <begin_vertex>', `float h=(${(layers - 1).toFixed(1)}-float(gl_InstanceID)+hush)/${layers.toFixed(1)};vec3 dir=vec3(0.,-.35,1.);dir=normalize(dir-normal*dot(dir,normal)+1e-4);vP=position;vO=normal;vH=h;vF=fur;vD=normalize(normalMatrix*mix(dir,normal,.3));vec3 transformed=position+(normal*h*(1.-.4*h)+dir*h*h*1.1+vec3(sin(t*3.+position.z*9.),0.,0.)*h*h*.1)*fur*${long};`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vD;varying float vH;${COMB}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nif(vF<.03)discard;vec3 hr=comb(${big.toFixed(1)});if(hr.r<vH*.92+.06)discard;diffuseColor.rgb=coat(diffuseColor.rgb,hr,vH);`)
+      .replace('#include <opaque_fragment>', `vec3 V=normalize(vViewPosition),D=normalize(vD+dFdx(hr.r)*.4);float sp=0.;\n#if NUM_DIR_LIGHTS>0\nfloat dh=dot(D,normalize(V+directionalLights[0].direction));sp=pow(max(0.,1.-dh*dh),60.);\n#endif\nfloat rim=pow(1.-abs(dot(normal,V)),2.5);outgoingLight+=diffuseColor.rgb*airSun*sp*vH*(.1+hr.g*.25)+diffuseColor.rgb*(rim*.4*vH+airSun*.07);\n#include <opaque_fragment>`)
+  }
+  m.customProgramCacheKey = () => 'fur' + layers + long + big; return [g, m]
+}
+/** 近看的水豚：皮毛底層、濕亮的鼻頭和眼睛 */
+export function coatMat() {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: .9 })
+  m.onBeforeCompile = s => {
+    airy(s); s.uniforms.hairT = hairT; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float fur,kind;varying vec3 vP,vO;varying float vF,vK;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP=position;vO=normal;vF=fur;vK=kind;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vK;${COMB}`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vK<1.?.03:vK<12.5?.45:mix(.38,.62,smoothstep(0.,.15,vF));')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nvec3 hr=comb(1.);if(vK>12.5)diffuseColor.rgb=mix(diffuseColor.rgb*.8,coat(diffuseColor.rgb,hr,0.),smoothstep(0.,.15,vF));')
+      .replace('#include <opaque_fragment>', 'outgoingLight+=diffuseColor.rgb*airSun*.07;if(vK<1.){vec3 V=normalize(vViewPosition);outgoingLight+=airSun*.5*smoothstep(.97,.985,dot(reflect(-V,normal),normalize(vec3(-.25,.75,.6))));}\n#include <opaque_fragment>') // 眼睛裡的亮點
+  }
+  return m
 }

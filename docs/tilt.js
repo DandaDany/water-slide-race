@@ -4,7 +4,7 @@ const SIDE = 20, UP = 15, HOLD = .12, SWING = .95 // SWING：甩手機的力道�
 
 /** 回傳 read(樣本)。樣本：acc 去掉重力的加速度、all 含重力的加速度、rate 角速度、turn 螢幕轉了幾度（弧度）、dt 秒 */
 export function makeTilt() {
-  let g, s = 1, side = 0, lift = 0, gx = 0, gy = 0, rest = 0, busy = false, wait = 0, calm = 0, roll = 0, was
+  let g, s = 1, side = 0, lift = 0, gx = 0, gy = 0, rest = 0, busy = false, wait = 0, calm = 0, roll = 0, lean, was
   return ({ acc, all, rate, turn = 0, dt }, zero = 0, hard = 1) => {
     const has = num(acc?.x), raw = has ? [all.x - acc.x, all.y - acc.y, all.z - acc.z] : [all.x, all.y, all.z], push = has ? hypot(acc.x, acc.y, acc.z) : abs(hypot(...raw) - 9.8)
     g = g ? g.map((v, i) => v + (raw[i] - v) * (has ? 1 : push < 6 ? .25 : 0)) : raw // 沒有線性加速度的手機，只好慢慢平均
@@ -16,6 +16,7 @@ export function makeTilt() {
     if (num(rate?.alpha)) { const y = rate.alpha * d + rate.beta * c, q = y - rate.gamma; U = rate.alpha * c - rate.beta * d; R = sign(q) * min(abs(q), hypot(y, rate.gamma)) } else { R = was ? (now[0] - was[0]) / dt : 0; U = was ? ((now[1] - was[1] + 540) % 360 - 180) / dt : 0 }
     was = now; const k = exp(-dt / HOLD), fast = max(abs(R), abs(U)); side = side * k + R * dt; lift = lift * k + U * dt
     if (fast < 140) roll += (now[0] - roll) * .4 // 正在大力翻的時候，不要連帶轉彎
+    lean = lean === undefined ? now[1] : lean + (now[1] - lean) * (1 - exp(-dt / .45)) // 取平均，搖手機時才不會一下站一下躺
     calm = fast < 60 ? calm + dt : 0; wait -= dt; if (busy && wait <= 0 && calm > .07) busy = false
     let move = ''; const a = abs(side) / (SIDE * hard), b = lift / (UP * hard)
     // 翻完一定會翻回來：要等手停下來才認下一次；而且要翻過正中間才算，回正不算
@@ -26,6 +27,6 @@ export function makeTilt() {
     let swing = move ? move === 'up' ? 'kick' : 'punch' : ''
     if (!swing && rest <= 0) { const turn = max(a, abs(lift) / (UP * hard)); if (turn > .8 || gx + gy > SWING * hard) swing = (turn > .45 ? a > abs(lift) / (UP * hard) : gx > gy) ? 'punch' : 'kick' }
     if (swing) { rest = .35; gx = gy = 0 }
-    return { roll, push, move, swing }
+    return { roll, pitch: lean, push, move, swing } // pitch：平放 0 度，直拿 90 度
   }
 }

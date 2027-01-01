@@ -1,9 +1,9 @@
 // 賽道產生器：不碰畫面，node 可以直接跑。
-// 一關 = 「並行段」（水道靠近，可以跳水道）、「特技段」（每條各走各的）、「合流區」（全部併成一條大的）交錯，最後匯入漩渦碗。
+// 一關 = 「並行段」（水道靠近，可以跳水道）、「特技段」（每條各走各的）、「合流區」（全部併成一條大的）交錯，最後衝出去飛進跳水池。
 // 水道數 N 等於參賽人數（4 或 5）。
 // 所有水道共用進度 u；同樣前進 1 的 u，每條水道的實際長度不同，這就是快慢的秘密。
 const { sin, cos, PI, abs, min, max, hypot, sqrt, sign } = Math
-export const HALF = 2.2, BOWL = 5, HUB = 6, PIPE = 2.35 // BOWL、HUB 是漩渦碗和合流區的水道代號；PIPE 是封閉水道的半徑
+export const HALF = 2.2, HUB = 5, PIPE = 2.35 // HUB 是合流區的水道代號；PIPE 是封閉水道的半徑
 export const clamp = (v, a, b) => max(a, min(b, v))
 export const rng = seed => { let n = seed % 2147483646 + 1; for (let i = 0; i < 4; i++) n = n * 16807 % 2147483647; return (a = 1, b) => { n = n * 16807 % 2147483647; const r = n / 2147483647; return b === undefined ? r * a : a + r * (b - a) } }
 export const add = (a, b, s = 1) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s], sub = (a, b) => add(a, b, -1), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -86,7 +86,7 @@ export const WORLDS = {
     { name: '鯨魚開瓶器', D: 128, H: 22, lanes: ['helix', 'cork', 'air', 'loop2', 'snake'] },
     { name: '海溝飛車', D: 122, H: 34, lanes: ['snake', 'loop', 'hills', 'steps', 'helix'] } ] },
 }
-// ───────── 合流區：open 是大水池，pipe 是大家擠在同一根大圓管，last 直接衝進漩渦碗 ─────────
+// ───────── 合流區：open 是大水池，pipe 是大家擠在同一根大圓管，last 直接衝過終點 ─────────
 const MERGES = {
   open: s => [[22], [40, -9, 26 * s], [40, 9, -26 * s], [18]],
   pipe: s => [[24], [46, 0, 56 * s], [46, 0, -56 * s], [22]],
@@ -161,11 +161,8 @@ export function build(id, seed = 1, N = 4) {
     const Z = push('merge', type, raw.map((_, k) => sp.map(({ p, u: up }, j) => { const f = unit(sub(sp[min(L, j + 1)].p, sp[max(0, j - 1)].p)); return { p: add(p, unit(cross(f, UP)), off(k) * (1 + (thin / wide - 1) * s(j))), u: up } })), e.p, head(sub(e.p, sp[L - 1].p)))
     merges.push(Object.assign(Z, { kind: type, wide, thin, fold, at: u => { const q = s((u - Z.from) / (Z.to - Z.from) * L); return { h: wide + (thin - wide) * q, c: fold * q } } }))
   })
-  // 漩渦碗：從外緣繞三圈半滑到中央
-  const lap = 3.25, R0 = 27, R1 = 5.5, depth = 11, fwd = world([0, 0, -1], yaw), right = world([1, 0, 0], yaw), E = add(add(o, fwd, 20), UP, -5), eye = add(E, right, R0), spiral = []
-  { let a = 0; while (a < lap * 2 * PI) { const t = a / (lap * 2 * PI), r = R0 + (R1 - R0) * t; spiral.push({ r, a }); a += 1 / r } }
-  const bowl = { hub: eye, R0, R1, depth, fwd, right, from: u, to: u + 20 + spiral.length, spiral, y: r => depth * (r / R0) ** 2 - depth }
-  const length = bowl.to
+  // 終點：衝出水道，飛進跳水池
+  const fwd = world([0, 0, -1], yaw), pool = { p: add(add(o, fwd, 21), UP, -4.4), r: 13, fwd, right: world([1, 0, 0], yaw) }
 
   // 每條水道的切線、法線、曲率。最後多算一條「中線」，合流區用它當座標
   raw.push(raw[0].map((_, i) => ({ p: raw.slice(0, N).reduce((a, q) => add(a, q[i].p, 1 / N), [0, 0, 0]), u: [0, 1, 0], flat: true })))
@@ -177,27 +174,21 @@ export function build(id, seed = 1, N = 4) {
     return { P, F, N, ds, kn: K.map((c, i) => dot(c, N[i])), kr: K.map((c, i) => dot(c, cross(F[i], N[i]))), tag: q.map(v => v.tag), length: ds.reduce((a, b) => a + b, 0) }
   }), hub = lanes.pop()
   // 整體抬高，最低點離海面 9 公尺
-  const low = min(bowl.hub[1] - depth - 6, ...lanes.map(l => min(...l.P.map(p => p[1])))), lift = 9 - low
-  for (const l of [...lanes, hub]) for (const p of l.P) p[1] += lift; bowl.hub[1] += lift
+  const low = min(pool.p[1] - 18, ...lanes.map(l => min(...l.P.map(p => p[1])))), lift = 9 - low
+  for (const l of [...lanes, hub]) for (const p of l.P) p[1] += lift; pool.p[1] += lift
   // 空中水道：外星人用，取各條的平均再抬高
   const sky = Array.from({ length: Math.ceil(u / 30) + 2 }, (_, i) => { const j = min(i * 30, u - 1), ps = lanes.map(l => l.P[j]), m = ps.reduce((a, p) => add(a, p, 1 / N), [0, 0, 0]); return [m[0], max(...ps.map(p => p[1])) + 13, m[2]] })
   // 越長的水道流速越快；再加一點隱藏的運氣。流速快的比較滑
   const mean = lanes.reduce((a, l) => a + l.length, 0) / N, luck = pick([-.018, -.009, 0, .009, .018]).sort(() => R() - .5)
   lanes.forEach((l, k) => { l.flow = clamp((l.length / mean) ** .85 + luck[k], .86, 1.16) }); const f0 = min(...lanes.map(l => l.flow)), f1 = max(...lanes.map(l => l.flow)); for (const l of lanes) l.slip = (l.flow - f0) / (f1 - f0 || 1)
-  return { id, seed, look, n: N, mid, off, name: W.name, type: W.type, lanes, hub, tubes, merges, sections, bowl, sky, end: u, length }
+  return { id, seed, look, n: N, mid, off, name: W.name, type: W.type, lanes, hub, tubes, merges, sections, pool, sky, end: u, length: u }
 }
 
 const lerpN = (a, i, f) => a[i] + (a[min(a.length - 1, i + 1)] - a[i]) * f
 /** 水道 k 在進度 u 的座標框：位置 p、前 f、上 n、右 r、每單位 u 的實際長度 ds */
 export function frame(T, k, u) {
-  if (k === BOWL || u >= T.end) return bowlFrame(T, u)
   const l = k === HUB ? T.hub : T.lanes[k], c = clamp(u, 0, l.P.length - 1.001), i = Math.floor(c), t = c - i, f = unit(mix(l.F[i], l.F[i + 1], t)), n0 = mix(l.N[i], l.N[i + 1], t), n = unit(add(n0, f, -dot(n0, f)))
   return { p: mix(l.P[i], l.P[i + 1], t), f, n, r: cross(f, n), ds: lerpN(l.ds, i, t), kn: lerpN(l.kn, i, t), kr: lerpN(l.kr, i, t), tag: l.tag[i], down: -f[1] }
-}
-function bowlFrame(T, u) {
-  const b = T.bowl, i = clamp(u - b.from - 20, 0, b.spiral.length - 1.001), j = Math.floor(i), q = b.spiral[j], w = b.spiral[j + 1], t = i - j, r = q.r + (w.r - q.r) * t, a = q.a + (w.a - q.a) * t
-  const out = add(b.right.map(v => -v * cos(a)), b.fwd, sin(a)), f = add(b.right.map(v => v * sin(a)), b.fwd, cos(a)), tilt = Math.atan(2 * b.depth * r / b.R0 ** 2), n = unit(add([0, cos(tilt), 0], out, -sin(tilt)))
-  return { p: add(add(b.hub, out, r), UP, b.y(r)), f, n, r: cross(f, n), ds: 1, kn: .01, kr: 1 / r, tag: 'bowl', down: .16, radius: r }
 }
 /** 合流區：在裡面就回傳它 */
 export const mergeAt = (T, u) => T.merges.find(m => u >= m.from && u < m.to) || null
