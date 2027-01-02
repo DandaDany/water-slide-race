@@ -17,3 +17,9 @@
 ## 下一步
 1. 用工作台確認跑跳滑鏟的實際連貫性，逐幀再修。針對臉部、眼睛、衣服輪廓、材質與鞋/配件優先做一名角色新版資產，固定鏡位前後對照；不是只加濾鏡。
 2. 真實試玩跑酷，調整相機、機關預警時間、碰撞及節奏；讓每個機關都具備反制。再做新手把多人版與更多關卡。
+
+### 2027-01-02 — carried-forward parkour selection and input QA
+- Race lobby displays the actual selected full-body 3D mesh with idle motion and previous/next navigation; the same Body object is transferred into the race. The published roster/art remains unchanged (the separate private art A/B is not included).
+- Jump, slide, attack and soap presses latch until the next simulation tick; releasing early does not drop the press; held steering/boost remain continuous. Rules still enforce cooldown, stun and eligibility; cancellation, blur and hidden-tab events clear input.
+- Regression: `node parkour-input-test.js` exercises short taps while steering, cooldown, repeated keydown, cancellation and selection keyboard. `node parkour-test.js`: 80 seeds, 320 finishers; unchanged hazard results.
+- Chrome headless isolated profile with WebGL software rendering: 390×844 mobile viewport, full body visible before Start, next selection changes from 阿海 to 小夏, Start shows race controls; attack and soap quick key down/up in a single JS turn both activate their cooldown, no runtime exceptions. This is not physical-phone touch or FPS validation; mobile party multiplayer remains separate.

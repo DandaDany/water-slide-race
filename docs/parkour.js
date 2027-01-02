@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import {Body,CAST,loadCast} from './body.js'
 import {MotionPlayer} from './motions.js'
+import {RaceInput,bindRaceInput} from './parkour-input.js'
 import {createRace,tickRace,HAZARDS,FINISH,phaseHazard} from './parkour-rules.js'
 const $=s=>document.getElementById(s),canvas=$('scene')
 const mats=new Map();function mat(color,rough=.58,metal=0,emit){const k=[color,rough,metal,emit].join(':');if(!mats.has(k))mats.set(k,new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal,emissive:emit||'#000000',emissiveIntensity:emit?.17:0}));return mats.get(k)}
@@ -46,17 +47,35 @@ function stage(){
  }
 }
 for(const c of CAST){const o=document.createElement('option');o.value=c.id;o.textContent=c.name;$('choose').append(o)}
-const keys={}, held={}
-const map={ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right',' ':'jump',s:'slide',j:'attack',k:'trap',Shift:'boost'}
-addEventListener('keydown',e=>{const k=map[e.key]||map[e.key.toLowerCase()];if(k){keys[k]=true;e.preventDefault()}})
-addEventListener('keyup',e=>{const k=map[e.key]||map[e.key.toLowerCase()];if(k){keys[k]=false;e.preventDefault()}})
-addEventListener('blur',()=>{for(const k of Object.keys(keys))keys[k]=false;for(const k of Object.keys(held))held[k]=false})
-for(const k of ['left','right','boost','jump','slide','attack','trap']){const el=$(k);el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);held[k]=true};el.onpointerup=el.onpointercancel=()=>held[k]=false}
-const on=k=>!!(keys[k]||held[k])
-function input(){return {axis:Number(on('right'))-Number(on('left')),sprint:on('boost'),jump:on('jump'),slide:on('slide'),attack:on('attack'),trap:on('trap')}}
+const controls=new RaceInput()
+bindRaceInput(controls,$,()=>running)
+let portraitScene,portraitCamera,preview
+function portraitStage(){
+ portraitScene=new THREE.Scene();portraitScene.background=new THREE.Color('#102839');portraitScene.environment=scene.environment
+ portraitCamera=new THREE.PerspectiveCamera(34,1,.05,40)
+ const key=new THREE.DirectionalLight('#fff0dd',3.25);key.position.set(-3,5,-4);key.castShadow=true;key.shadow.mapSize.setScalar(1024);Object.assign(key.shadow.camera,{left:-3,right:3,top:3,bottom:-3,near:.1,far:14});key.shadow.normalBias=.025
+ const fill=new THREE.DirectionalLight('#b2e5ff',1.5);fill.position.set(4,2,-2)
+ const rim=new THREE.DirectionalLight('#5ee6d1',2.35);rim.position.set(2,3,5)
+ portraitScene.add(key,fill,rim,new THREE.HemisphereLight('#bbdcec','#33403c',1.05))
+ const floor=M(new THREE.CylinderGeometry(1.17,1.22,.04,64),'#234450');floor.position.y=-.021;portraitScene.add(floor)
+}
+function change(id){
+ const c=CAST.find(o=>o.id===id)||CAST[0];$('choose').value=c.id;$('selectedName').textContent=c.name;$('rosterIndex').textContent=(CAST.indexOf(c)+1)+' / '+CAST.length
+ if(!cast)return
+ if(preview?.b.id===c.id)return
+ preview?.b.dispose()
+ const b=new Body(cast,c.id);portraitScene.add(b.root);const m=new MotionPlayer(b);m.play('idle',true);m.step(1/60);preview={b,m}
+}
+function cycle(n){const i=CAST.findIndex(c=>c.id===$('choose').value);change(CAST[(i+n+CAST.length)%CAST.length].id)}
+$('choose').onchange=()=>change($('choose').value);$('prev').onclick=()=>cycle(-1);$('next').onclick=()=>cycle(1)
 function start(){
- r=createRace(Date.now()>>>0);const chosen=$('choose').value||CAST[0].id,ids=[chosen,...CAST.filter(x=>x.id!==chosen).slice(0,3).map(x=>x.id)];for(const id of ids){const b=new Body(cast,id);scene.add(b.root);bodies.push({b,m:new MotionPlayer(b)})}
- $('lobby').hidden=true;running=true
+ if(running||!preview)return
+ controls.clear()
+ const chosen=$('choose').value;change(chosen);r=createRace(Date.now()>>>0);
+ // Move the very same body from the preview to the starting grid.
+ scene.add(preview.b.root);bodies.push(preview);preview=null
+ for(const id of CAST.filter(x=>x.id!==chosen).slice(0,3).map(x=>x.id)){const b=new Body(cast,id);scene.add(b.root);bodies.push({b,m:new MotionPlayer(b)})}
+ document.body.prepend(canvas);$('lobby').hidden=true;$('hud').hidden=false;$('controls').hidden=false;running=true
 }
 $('start').onclick=start
 function visuals(dt){
@@ -72,8 +91,8 @@ function visuals(dt){
  $('attack').textContent=p0.attackCd>0?p0.attackCd.toFixed(1):'攻擊';$('trap').textContent=p0.trapCd>0?p0.trapCd.toFixed(1):'設陷'
  if(p0.finish!==null&&running){running=false;$('finish').hidden=false;$('scores').textContent='你的時間 '+p0.finish.toFixed(2)+' 秒｜攻擊命中 '+p0.hits+' 次｜設陷命中 '+p0.trapHits+' 次｜當前名次 '+(ids.findIndex(x=>x.id===0)+1)}
 }
-async function init(){try{stage();cast=await loadCast();$('start').disabled=false;$('start').textContent='開始跑酷競速';camera.position.set(0,4.2,9);camera.lookAt(0,1,-6);last=performance.now()
- let w0=0,h0=0;function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;const w=innerWidth,h=innerHeight;if(w!==w0||h!==h0){w0=w;h0=h;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
- if(running){acc+=dt;while(acc>=1/60){tickRace(r,1/60,input());acc-=1/60}visualAcc+=dt;if(visualAcc>=1/30){visuals(visualAcc);visualAcc=0}}renderer.render(scene,camera)}
+async function init(){try{stage();portraitStage();cast=await loadCast();change($('choose').value||CAST[0].id);$('start').disabled=false;$('start').textContent='開始跑酷競速';camera.position.set(0,4.2,9);camera.lookAt(0,1,-6);last=performance.now()
+ let w0=0,h0=0;function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;const lobby=!$('lobby').hidden,cam=lobby?portraitCamera:camera;const w=lobby?$('portrait').clientWidth:innerWidth,h=lobby?$('portrait').clientHeight:innerHeight;if(w>0&&h>0&&(w!==w0||h!==h0||cam.aspect!==w/h)){w0=w;h0=h;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+ if(running){acc+=dt;while(acc>=1/60){tickRace(r,1/60,controls.sample());acc-=1/60}visualAcc+=dt;if(visualAcc>=1/30){visuals(visualAcc);visualAcc=0}}if(lobby){preview?.m.step(dt);const tall=preview?.b.tall||1,d=3.45*tall+Math.max(0,.8-cam.aspect)*2.7;cam.position.set(d*.38,1.1*tall,-d*.925);cam.lookAt(0,.88*tall,0);renderer.render(portraitScene,cam)}else renderer.render(scene,camera)}
  requestAnimationFrame(loop)}catch(e){console.error(e);$('loadError').textContent='無法啟動 3D 顯示：'+e.message;$('start').textContent='無法建立 WebGL'}}
 init()

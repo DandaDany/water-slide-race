@@ -58,9 +58,9 @@ export function tickRace(r,dt,input={},allAI=false){
   const c=p.id===0&&!allAI?input:inputAI(r,p)
   for(const k of ['stun','immune','attackCd','trapCd','slide','boost','animTime','eventTime'])p[k]=Math.max(0,p[k]-dt)
   if(p.eventTime===0)p.event=''
-  if(c.attack&&!p.attackHeld)attack(r,p);if(c.trap&&!p.trapHeld)trap(r,p);p.attackHeld=!!c.attack;p.trapHeld=!!c.trap
-  if(c.jump&&p.h<=.015&&p.slide===0&&p.stun===0&&!p.jumpHeld){p.vy=5.4;p.h=.015;p.anim='jump';p.animTime=1.08}
-  if(c.slide&&!p.slideHeld&&p.h<.055&&p.stun===0){p.slide=.88;p.anim='slide';p.animTime=.88}
+  if(c.attack&&(c.actionEdges||!p.attackHeld))attack(r,p);if(c.trap&&(c.actionEdges||!p.trapHeld))trap(r,p);p.attackHeld=!!c.attack;p.trapHeld=!!c.trap
+  if(c.jump&&p.h<=.015&&p.slide===0&&p.stun===0&&(c.actionEdges||!p.jumpHeld)){p.vy=5.4;p.h=.015;p.anim='jump';p.animTime=1.08}
+  if(c.slide&&(c.actionEdges||!p.slideHeld)&&p.h<.055&&p.stun===0){p.slide=.88;p.anim='slide';p.animTime=.88}
   p.jumpHeld=!!c.jump;p.slideHeld=!!c.slide
   if(p.h>0||p.vy>0){p.h+=p.vy*dt;p.vy-=14.8*dt;if(p.h<=0){p.h=p.vy=0;if(p.anim==='jump')p.animTime=Math.min(p.animTime,.16)}}
   if(p.stun>0){p.anim='stagger';p.animTime=Math.max(p.animTime,.1)}
