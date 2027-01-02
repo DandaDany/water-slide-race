@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import {Body,CAST,loadCast} from './body.js'
 import {MotionPlayer} from './motions.js'
+import {syncRaceMotion} from './parkour-motion.js'
 import {RaceInput,bindRaceInput} from './parkour-input.js'
 import {createRace,tickRace,HAZARDS,FINISH,phaseHazard} from './parkour-rules.js'
 const $=s=>document.getElementById(s),canvas=$('scene')
@@ -80,7 +81,7 @@ function start(){
 $('start').onclick=start
 function visuals(dt){
  const p0=r.players[0]
- for(let i=0;i<r.players.length;i++){const p=r.players[i],o=bodies[i];o.b.root.position.set(p.x,0,-p.s);o.m.play(p.finish!==null?'cheer':p.anim);o.m.step(dt,{height:p.finish!==null?undefined:p.h,speed:Math.max(1.5,p.speed)})}
+ for(let i=0;i<r.players.length;i++){const p=r.players[i],o=bodies[i];o.b.root.position.set(p.x,0,-p.s);syncRaceMotion(o,p,dt)}
  for(const o of models){const q=phaseHazard(o.h,r.time);if(!o.moving)continue;if(o.h.type==='slipper'||o.h.type==='fish'){o.moving.position.x=q.x;o.moving.rotation.y=Math.sin(q.phase)*.65}else if(o.h.type==='gate')o.moving.position.y=q.active?.67:2.4;else if(o.h.type==='door')o.moving.rotation.x=q.active?.36:0;else if(o.h.type==='fan')o.moving.rotation.z=r.time*12;else if(o.h.type==='toilet'){o.moving.scale.y=q.active?.12:.035;o.moving.rotation.y=r.time*4}else if(o.h.type==='spring')o.moving.scale.y=.18+.04*Math.sin(r.time*5);else if(o.h.type==='fork')o.moving.rotation.z=r.time}
  while(trapMeshes.length<r.traps.length){const m=ball(.85,mat('#ffca5d',.4,.01,'#b9822e'));m.scale.y=.05;scene.add(m);trapMeshes.push(m)}
  trapMeshes.forEach((m,i)=>{const tr=r.traps[i];m.visible=!!tr;if(tr){m.position.set(tr.x,.05,-tr.s);m.material.opacity=.82}})

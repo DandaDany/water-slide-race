@@ -24,11 +24,13 @@ export function warp(p,random){const kind=p.warps++? 'forward':warpKind(random()
  p.s=kind==='forward'?247:kind==='back'?175:kind==='start'?0:FINISH-8;p.seen=new Set([...p.seen].filter(i=>HAZARDS[i].s<=p.s));p.x=kind==='back'?2:p.x*.5;p.immune=1.1;p.event='傳送：'+({forward:'前段',back:'後段',start:'起點',finish:'終點前'})[kind];return kind}
 export function createRace(seed=1234){
  let state=seed>>>0;const random=()=>{state=(1664525*state+1013904223)>>>0;return state/4294967296}
- return {time:0,random,players:Array.from({length:4},(_,i)=>({id:i,s:-i*.28,x:[0,-2.6,2.4,.95][i],h:0,vy:0,speed:0,base:6.9+i*.18,stun:0,immune:0,attackCd:0,trapCd:0,slide:0,boost:0,anim:'idle',animTime:0,event:'',eventTime:0,finish:null,warps:0,seen:new Set(),hits:0,trips:0,placed:0,trapHits:0})),traps:[],results:[]}
+ return {time:0,random,players:Array.from({length:4},(_,i)=>({id:i,s:-i*.28,x:[0,-2.6,2.4,.95][i],h:0,vy:0,speed:0,base:6.9+i*.18,stun:0,immune:0,attackCd:0,trapCd:0,slide:0,boost:0,anim:'idle',animTime:0,animInstance:0,event:'',eventTime:0,finish:null,warps:0,seen:new Set(),hits:0,trips:0,placed:0,trapHits:0})),traps:[],results:[]}
 }
+// A new accepted one-shot must restart even if its name is the same.
+function startAnimation(p,id,time){p.anim=id;p.animTime=time;p.animInstance++}
 function event(p,s){p.event=s;p.eventTime=1.7}
 function hit(p,why,seconds=.8,dx=0){if(p.immune>0||p.finish!=null)return false;p.stun=seconds;p.immune=seconds+.6;p.x=clamp(p.x+dx,-WIDTH+.4,WIDTH-.4);p.speed*=.36;p.trips++;event(p,why);return true}
-export function attack(r,p){if(p.attackCd>0||p.stun>0||p.finish!==null)return false;p.attackCd=.8;p.anim='attack';p.animTime=.78;let n=0;for(const o of r.players)if(o!==p&&Math.abs(o.s-p.s)<2.7&&Math.abs(o.x-p.x)<1.8&&hit(o,'被推了！',.72,Math.sign(o.x-p.x||1)*1.3)){p.hits++;n++}event(p,n?'打中 '+n+' 人':'揮擊');return true}
+export function attack(r,p){if(p.attackCd>0||p.stun>0||p.finish!==null)return false;p.attackCd=.8;startAnimation(p,'attack',.78);let n=0;for(const o of r.players)if(o!==p&&Math.abs(o.s-p.s)<2.7&&Math.abs(o.x-p.x)<1.8&&hit(o,'被推了！',.72,Math.sign(o.x-p.x||1)*1.3)){p.hits++;n++}event(p,n?'打中 '+n+' 人':'揮擊');return true}
 export function trap(r,p){if(p.trapCd>0||p.stun>0||p.finish!==null)return false;p.trapCd=4.5;p.placed++;r.traps.push({id:r.traps.length,owner:p.id,s:p.s+5,x:p.x,arm:r.time+.55,until:r.time+10,used:false});event(p,'已放肥皂陷阱（自己也會踩中）');return true}
 function inputAI(r,p){const upcoming=HAZARDS.find(h=>h.s>p.s&&h.s-p.s<10),close=r.players.some(o=>o!==p&&Math.abs(o.s-p.s)<2&&Math.abs(o.x-p.x)<1.5);let x=0,jump=false,slide=false
  if(upcoming){const d=upcoming.s-p.s,q=phaseHazard(upcoming,r.time+d/Math.max(1,p.speed));if(upcoming.type==='fork'){x=p.id%2===0?-2.4:2.5;jump=d<3.7&&x<0}else if(upcoming.type==='noodle')slide=d<3.6;else if(upcoming.type==='gate')jump=q.active&&d<3.8;else if(upcoming.type==='spring')x=q.x;else if(['door','soap','toilet','fan','slipper','fish'].includes(upcoming.type)){x=q.x>=0?-2.8:2.8;if(d<2.5&&Math.abs(p.x-q.x)<1.9)jump=true}}
@@ -42,8 +44,8 @@ function collide(r,p,h,i){
   if(p.h>.16){p.s+=10;p.boost=.8;event(p,'飛出再落回賽道！');return 'jump'}
   p.s=h.s-9;p.x=-2.4;p.seen.delete(i);p.immune=.8;p.stun=.75;event(p,'滑出場，回到分流前');return 'rewind'
  }
- if(h.type==='spring'&&near){p.vy=5.2;p.h=Math.max(.03,p.h);p.boost=1.4;p.anim='jump';p.animTime=.85;event(p,'肚皮彈床！');return}
- if(h.type==='gate'){if(q.active&&p.h<.45)hit(p,'撞到閘門',.78);else if(q.active&&p.h>=.45){p.anim='vault';p.animTime=1.04;event(p,'翻越閘門！')}return}
+ if(h.type==='spring'&&near){p.vy=5.2;p.h=Math.max(.03,p.h);p.boost=1.4;startAnimation(p,'jump',.85);event(p,'肚皮彈床！');return}
+ if(h.type==='gate'){if(q.active&&p.h<.45)hit(p,'撞到閘門',.78);else if(q.active&&p.h>=.45){startAnimation(p,'vault',1.04);event(p,'翻越閘門！')}return}
  if(h.type==='noodle'){if(p.slide<=0)hit(p,'低欄：需要滑鏟',.7);return}
  if(h.type==='soap'&&near&&p.h<.18){hit(p,'踩到肥皂！',1.0,.8);p.anim='stagger';p.animTime=.9;return}
  if(h.type==='door'&&q.active&&near&&p.h<.22){p.s-=5;hit(p,'翻板掉下去！',1.0);return}
@@ -59,8 +61,8 @@ export function tickRace(r,dt,input={},allAI=false){
   for(const k of ['stun','immune','attackCd','trapCd','slide','boost','animTime','eventTime'])p[k]=Math.max(0,p[k]-dt)
   if(p.eventTime===0)p.event=''
   if(c.attack&&(c.actionEdges||!p.attackHeld))attack(r,p);if(c.trap&&(c.actionEdges||!p.trapHeld))trap(r,p);p.attackHeld=!!c.attack;p.trapHeld=!!c.trap
-  if(c.jump&&p.h<=.015&&p.slide===0&&p.stun===0&&(c.actionEdges||!p.jumpHeld)){p.vy=5.4;p.h=.015;p.anim='jump';p.animTime=1.08}
-  if(c.slide&&(c.actionEdges||!p.slideHeld)&&p.h<.055&&p.stun===0){p.slide=.88;p.anim='slide';p.animTime=1.04}
+  if(c.jump&&p.h<=.015&&p.slide===0&&p.stun===0&&(c.actionEdges||!p.jumpHeld)){p.vy=5.4;p.h=.015;startAnimation(p,'jump',1.08)}
+  if(c.slide&&(c.actionEdges||!p.slideHeld)&&p.h<.055&&p.stun===0){p.slide=.88;startAnimation(p,'slide',1.04)}
   p.jumpHeld=!!c.jump;p.slideHeld=!!c.slide
   if(p.h>0||p.vy>0){p.h+=p.vy*dt;p.vy-=14.8*dt;if(p.h<=0){p.h=p.vy=0;if(p.anim==='jump')p.animTime=Math.min(p.animTime,.38)}}
   if(p.stun>0){p.anim='stagger';p.animTime=Math.max(p.animTime,.1)}
