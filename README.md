@@ -6,6 +6,11 @@
 
 **本次為 2027-01-02 亂鬥原型。** [線上試玩頁](https://dandadany.github.io/water-slide-race/) 會隨 main 的 GitHub Pages 發布更新。實機畫質、手感與多人連線尚待驗收；詳見 [QA.md](QA.md)。
 
+## 新增：跑酷競速與角色工作台（1/2）
+- [荒唐海灘盃](https://dandadany.github.io/water-slide-race/parkour.html)：四人共享跑道、跳躍、滑鏟、設陷、16 道喜劇機關、隨機分流；目前單機對 AI。
+- [角色動作工作台](https://dandadany.github.io/water-slide-race/studio.html)：15 角色、15 動作、多視角及慢放。另有 [實際骨架關鍵幀圖](https://dandadany.github.io/water-slide-race/motion-gallery.jpg)，為離線檢視，不是即時遊戲截圖。
+- 原水道模式與多人手機手把不刪。見 [設計](PARKOUR_DESIGN.md) 與 [開發交接](PARKOUR_HANDOFF.md)。新角色臉/服裝資產仍未重製，實機畫質和手感待驗收。
+
 ## 兩種玩法
 
 | | 怎麼開 | 人數 |

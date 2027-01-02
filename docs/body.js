@@ -99,8 +99,8 @@ export class Body {
     this.snap = true
   }
   /** pose 姿勢名，每個人有自己的版本，plain 就用共用的；push 是身體感受到的加速度（自己的座標）；steer 左右傾；look 頭往左右看 */
-  update(pose, dt, { push = V(), steer = 0, look = 0, wave = 1, flail = 0, lift = 0, stride, grip, plain } = {}) {
-    const P = !plain && styled(this.id, pose) || POSE[pose] || POSE.sit, t = this.t += dt, d = this.dir, fly = pose === 'fly' || pose === 'carry' ? 1 : .35, n = min(4, Math.ceil(dt / .012)), h = dt / n || 0
+  update(pose, dt, { push = V(), steer = 0, look = 0, wave = 1, flail = 0, lift = 0, stride, grip, plain, customPose } = {}) {
+    const P = customPose || (!plain && styled(this.id, pose)) || POSE[pose] || POSE.sit, t = this.t += dt, d = this.dir, fly = pose === 'fly' || pose === 'carry' ? 1 : .35, n = min(4, Math.ceil(dt / .012)), h = dt / n || 0
     const goal = (k, [x, y, z], s = 1, stiff = 130, damp = 13, loose = .012) => { const g = V(x * s, y, z).normalize(), v = this.vel[k], a = d[k]; if (this.snap) { a.copy(g); return } for (let i = 0; i < n; i++) { v.addScaledVector(g.clone().sub(a), stiff * h).addScaledVector(v, -damp * h).addScaledVector(push, -loose * stiff * .1 * h); a.addScaledVector(v, h) } a.normalize() }
     const sway = (f, a, p = 0) => sin(t * f + p) * a * wave
     this.yaw += ((P.yaw || 0) - this.yaw) * (this.snap ? 1 : 1 - exp(-dt * 9)); const c = cos(this.yaw), s = sin(this.yaw), spin = v => [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c]
