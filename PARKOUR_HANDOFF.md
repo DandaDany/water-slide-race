@@ -23,3 +23,10 @@
 - Jump, slide, attack and soap presses latch until the next simulation tick; releasing early does not drop the press; held steering/boost remain continuous. Rules still enforce cooldown, stun and eligibility; cancellation, blur and hidden-tab events clear input.
 - Regression: `node parkour-input-test.js` exercises short taps while steering, cooldown, repeated keydown, cancellation and selection keyboard. `node parkour-test.js`: 80 seeds, 320 finishers; unchanged hazard results.
 - Chrome headless isolated profile with WebGL software rendering: 390×844 mobile viewport, full body visible before Start, next selection changes from 阿海 to 小夏, Start shows race controls; attack and soap quick key down/up in a single JS turn both activate their cooldown, no runtime exceptions. This is not physical-phone touch or FPS validation; mobile party multiplayer remains separate.
+
+## 2027-01-02 21:35 台北：A 美術定案，重做跑步／衝刺
+使用者否決半寫實 C，選 A 卡通原造型；不使用 C 或 B 的私有模型／貼圖。公開 cast.bin、cast.js、kit/ 保持逐位元原樣。上一版 79678ff 的短按、選角、機關、傳送、AI 競速規則不動。
+- docs/gait.js: 僅 MotionPlayer 角色使用 runtime 新增左右踝、腕共4骨；舊 Bone bind 維持、分配權重時保留原父骨權重（新增關節在中立位不改原姿態）。依支撐／擺腿相位求踝目標，雙節腿 IK、腳跟/腳尖滾動、反側擺臂、骨盆和胸口前傾反扭；非步態動作額外骨歸零。從 jog 到 sprint 不重設跑步相位，連續融合參數。實際競速依速度/身高調整週期和支撐比例；縱向支撐腳在 root 真實前移時鎖定，傳送清除錨點。橫向急轉仍未完全做獨立腳底鎖定。
+- docs/gait-run.jpg、docs/gait-sprint.jpg 是隔離 Chrome 真實 WebGL A 版每個動作的八個等距相位截圖（攝影機固定），不是 AI 概念圖。studio 速度 1x/.25x 自由切換。舊 motion-gallery.jpg 的跑步衝刺照片不再代表現況。
+- 測試：node gait-qa.mjs（15 角色×5 組 3 週期；實際整腳網格最低 .003m、支撐 .005m；平放腳掌的縱向逐幀平均滑移四捨五入至 0.0000m、踝位置誤差最大 .0001m、綁定 IK reach clamp 0；run/sprint 有騰空期、walk 不騰空）；node gait-transition-qa.mjs（15角色×210幀，6.9→7.75→6.9 m/s 實際位置連續移動，支撐腳中段最大逐幀縱向滑移四捨五入至 0.0000m、reach clamps 0、最低 .0032m）。原 225 個動作採樣 15,510 幀仍通過，最差 -.0110m 在阿海 roll（非 gait）。80 種子 320 NPC 完賽及短按測試維持通過。正版 Mac Chrome 隔離 WebGL 軟體 GPU 捕獲 42 側面 + 8 三分之四視角真實畫面；手機尺寸預覽、開賽、短按攻擊，0 JS 例外。未實測物理手機 FPS、觸控、玩家手感；不能稱為完成商用美術/所有姿勢。手部原 A 握拳形狀和固定臉未變。
+- 因原 Mac/Cloud 有 private sample 及各代理未合併內容，只從上一個公開 tree 加入以下列出的 gait／studio 檔案，不回寫 C/B，也不覆蓋別的工作。其他機關及跑酷項目依原設計繼續。

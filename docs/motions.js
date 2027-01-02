@@ -1,5 +1,6 @@
 // Shared parkour motion clips: the same skeleton/mesh as the race, not a separate illustration.
 import * as THREE from 'three'
+import {GAIT,GaitRig,isGait,gaitCycle} from './gait.js'
 const D=Math.PI/180, clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), ease=v=>v*v*(3-2*v), mix=(a,b,t)=>a+(b-a)*t
 const down=(pitch,spread=0)=>[spread,-Math.cos(pitch*D),-Math.sin(pitch*D)]
 const up=(pitch=0,side=0)=>[side,Math.cos(pitch*D),-Math.sin(pitch*D)]
@@ -26,7 +27,7 @@ export const CLIPS=[
  {id:'idle',name:'待機',duration:2.4,loop:true,desc:'呼吸、微幅重心轉移'},
  {id:'walk',name:'步行',duration:1.1,loop:true,desc:'雙腳交替踩地、雙臂反向'},
  {id:'run',name:'跑步',duration:.72,loop:true,desc:'提膝、後踢、前傾與擺臂'},
- {id:'sprint',name:'衝刺',duration:.56,loop:true,desc:'更大的步幅、前傾及節奏'},
+ {id:'sprint',name:'衝刺',duration:.54,loop:true,desc:'更大的步幅、前傾及節奏'},
  {id:'crouch',name:'下蹲',duration:1.4,desc:'降低骨盆、膝關節彎曲'},
  {id:'jump',name:'起跳與落地',duration:1.12,desc:'蓄力→伸展→騰空→著地緩衝'},
  {id:'vault',name:'翻越障礙',duration:1.04,desc:'雙手撐、跨腿、收腿、站回'},
@@ -64,14 +65,25 @@ export function sampleMotion(id,time){
 // Blends clip transitions over 140 ms and uses the actual skinned feet as a ground-contact reference.
 // Bounds are sampled from rest mesh sole vertices; the renderer and skinning rig are unchanged.
 export class MotionPlayer{
-  constructor(body){this.body=body;this.id='idle';this.time=0;this.prev=null;this.fade=1;this.curr=sampleMotion('idle',0);this.tmp=new THREE.Vector3();const pos=body.mesh.geometry.attributes.position;this.sole=[];this.surface=[];for(let i=0;i<pos.count;i++){if(pos.getY(i)<.18)this.sole.push(i);if(i%9===0)this.surface.push(i)}this.probes=[...new Set([...this.sole,...this.surface])]}
-  play(id,restart=false){if(!lookup.has(id))return;if(this.id!==id||restart){this.prev=this.curr;this.fade=0;this.id=id;this.time=0}}
-  seek(t){this.time=Math.max(0,t);this.fade=1;this.prev=null;this.body.snap=true;return this.step(0)}
-  step(dt,{height,ground=true}={}){const b=this.body;this.time+=Math.max(0,dt);this.fade=Math.min(1,this.fade+dt/.14);const raw=sampleMotion(this.id,this.time),v=this.prev&&this.fade<1?{...raw,pose:blend(this.prev.pose,raw.pose,ease(this.fade)),height:mix(this.prev.height,raw.height,ease(this.fade)),roll:mix(this.prev.roll,raw.roll,ease(this.fade)),pitch:mix(this.prev.pitch,raw.pitch,ease(this.fade)),shift:mix(this.prev.shift,raw.shift,ease(this.fade))}:raw;this.curr=v
-    b.tilt.position.set(v.shift,0,0);b.tilt.rotation.set(v.pitch,0,v.roll);b.update('run',Math.min(.05,Math.max(dt,.001)),{plain:true,customPose:v.pose,wave:0})
-    b.root.updateMatrixWorld(true);b.mesh.skeleton.update()
-    let min=Infinity;for(const i of this.probes){this.tmp.fromBufferAttribute(b.mesh.geometry.attributes.position,i);b.mesh.applyBoneTransform(i,this.tmp);this.tmp.applyMatrix4(b.mesh.matrixWorld);min=Math.min(min,this.tmp.y-b.root.position.y)}
-    if(ground&&Number.isFinite(min))b.tilt.position.y=-min+.02+(height??v.height);else b.tilt.position.y=height??v.height
-    b.root.updateMatrixWorld(true);b.mesh.skeleton.update();return v
+  constructor(body){this.body=body;this.id='idle';this.time=0;this.prev=null;this.fade=1;this.curr=sampleMotion('idle',0);this.tmp=new THREE.Vector3();this.rig=new GaitRig(body);this.gaitPhase=0;this.gaitFrom=null;this.transition=null;const pos=body.mesh.geometry.attributes.position;this.sole=[];this.surface=[];for(let i=0;i<pos.count;i++){if(pos.getY(i)<.18)this.sole.push(i);if(i%9===0)this.surface.push(i)}this.probes=[...new Set([...this.sole,...this.surface])]}
+  capture(){const b=this.body;return {q:b.mesh.skeleton.bones.map(x=>x.quaternion.clone()),hip:b.bones[0].position.clone(),tilt:b.tilt.position.clone(),rot:b.tilt.quaternion.clone()}}
+  play(id,restart=false){if(!lookup.has(id))return;if(this.id!==id||restart){const old=this.id;this.prev=this.curr;this.fade=0;this.gaitFrom=isGait(old)&&isGait(id)&&old!==id?(this.rig.params??GAIT[old]):null;this.transition=this.gaitFrom?null:this.capture();this.id=id;this.time=0;if(restart||!isGait(old)||!isGait(id)){this.gaitPhase=0;this.rig.resetAnchors()}}}
+  seek(t){this.time=Math.max(0,t);this.fade=1;this.prev=null;this.transition=null;this.gaitFrom=null;this.rig.resetAnchors();this.body.snap=true;if(isGait(this.id))this.gaitPhase=this.time/GAIT[this.id].cycle;return this.step(0)}
+  step(dt,{height,ground=true,speed}={}){const b=this.body,d=Math.max(0,dt);this.time+=d;this.fade=Math.min(1,this.fade+d/.18);const raw=sampleMotion(this.id,this.time);this.curr=raw
+    if(isGait(this.id)){
+      const target=GAIT[this.id],c=this.gaitFrom&&this.fade<1?Object.fromEntries(Object.keys(target).map(k=>[k,mix(this.gaitFrom[k],target[k],ease(this.fade))])):target
+      if(this.fade>=1)this.gaitFrom=null
+      this.gaitPhase+=d/gaitCycle(this.id,speed,b.tall,c)
+      this.rig.pose(this.id,this.gaitPhase,speed,height??0,c)
+    }else{
+      this.rig.resetExtra();b.tilt.position.set(raw.shift,0,0);b.tilt.rotation.set(raw.pitch,0,raw.roll);b.update('run',Math.min(.05,Math.max(dt,.001)),{plain:true,customPose:raw.pose,wave:0})
+      b.root.updateMatrixWorld(true);b.mesh.skeleton.update()
+      let min=Infinity;for(const i of this.probes){this.tmp.fromBufferAttribute(b.mesh.geometry.attributes.position,i);b.mesh.applyBoneTransform(i,this.tmp);this.tmp.applyMatrix4(b.mesh.matrixWorld);min=Math.min(min,this.tmp.y-b.root.position.y)}
+      b.tilt.position.y=ground&&Number.isFinite(min)?-min+.02+(height??raw.height):height??raw.height
+    }
+    if(this.transition&&this.fade<1){const a=ease(this.fade),old=this.transition;for(let i=0;i<old.q.length;i++)b.mesh.skeleton.bones[i].quaternion.slerp(old.q[i],1-a)
+      b.bones[0].position.lerp(old.hip,1-a);b.tilt.position.lerp(old.tilt,1-a);b.tilt.quaternion.slerp(old.rot,1-a)
+    }else this.transition=null
+    b.root.updateMatrixWorld(true);b.mesh.skeleton.update();return raw
   }
 }
