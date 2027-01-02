@@ -4,7 +4,7 @@
 
 舊版三關（每人一條水道、有隧道和特殊事件）還在，網址加 `?classic` 就能玩。
 
-**本檔為 2027-01-02 獨立原型，尚未部署。** [現有公開遊戲](https://dandadany.github.io/water-slide-race/) 仍是舊版，不能用它驗收這次改版。
+**本次為 2027-01-02 亂鬥原型。** [線上試玩頁](https://dandadany.github.io/water-slide-race/) 會隨 main 的 GitHub Pages 發布更新。實機畫質、手感與多人連線尚待驗收；詳見 [QA.md](QA.md)。
 
 ## 兩種玩法
 
