@@ -93,6 +93,13 @@ const MERGES = {
   last: s => [[20], [34, -12, 20 * s], [34, 12, -20 * s], [30, -14], [22, 14], [12]],
 }
 
+// ───────── 亂鬥水道：一條 13 公尺寬的主水道，中間只分流一次 ─────────
+// 左線蓋到一半就沒了，人會飛出場再落回主水道；右線中段是隨機傳送門
+export const CHAOS = { name: '亂鬥水道', type: '寬主水道', look: 'candy', wide: 6.5, thin: 5.4,
+  first: s => [[60], [70, -6, 40 * s], [60, 6, -40 * s], [60], [70, -8, -30 * s], [70, 8, 30 * s], [90], [60]],
+  fork: [[30], [150], [30]], lip: .62,
+  last: s => [[60], [80, -6, 50 * s], [80, 6, -50 * s], [70], [70, -8, -36 * s], [70, 8, 36 * s], [90], [60, -6, -30 * s], [60, 6, 30 * s], [90], [90, -5, 46 * s], [90, 5, -46 * s], [100], [50, -8], [50, 8], [60]] }
+
 /** 驚喜關：隨機世界外觀，特技、順序、高低差全部重抽，保證每條水道都不同 */
 const trackRng = seed => rng(seed * 7919 + 13)
 /** 這個種子的驚喜關會用哪個場景 */
@@ -111,7 +118,8 @@ function surprise(R) {
 
 export const GAP = 6.5 // 相鄰水道的標準間距
 export function build(id, seed = 1, N = 4) {
-  const R = trackRng(seed), W = id === 'surprise' ? surprise(R) : WORLDS[id], look = W.look || id, mid = (N - 1) / 2, off = k => (k - mid) * GAP, pick = a => N > 4 ? a : a.filter((_, i) => i !== 2) // 四條時拿掉正中間那條的特技
+  const chaos = id === 'chaos', racers = N; if (chaos) N = 2 // 亂鬥水道只有分流那段有「水道」，左右各一條；起點的位子另外排
+  const R = trackRng(seed), W = chaos ? CHAOS : id === 'surprise' ? surprise(R) : WORLDS[id], look = W.look || id, mid = (N - 1) / 2, off = k => (k - mid) * GAP, pick = a => N > 4 ? a : a.filter((_, i) => i !== 2) // 四條時拿掉正中間那條的特技
   const raw = Array.from({ length: N }, () => []), sections = [], tubes = raw.map(() => []), merges = []
   let o = [0, 0, 0], yaw = 0, u = 0
   const world = (p, ang) => { const c = cos(ang), s = sin(ang); return [p[0] * c + p[2] * -s, p[1], p[0] * s + p[2] * c] }
@@ -132,7 +140,20 @@ export function build(id, seed = 1, N = 4) {
   }
   let side = R() < .5 ? -1 : 1
   const head = q => Math.atan2(q[0], -q[2])
-  W.flows.forEach((kind, i) => {
+  if (chaos) {
+    const main = (kind, segs) => { // 主水道：全程在合流區，所有人都在同一片水面上
+      const sp = turtle(segs), L = sp.length - 1, e = sp[L], { wide, thin } = CHAOS, h = (d, left) => wide + (thin - wide) * smooth(d / 50) * (kind === 'last' ? 1 : smooth(left / 50))
+      const Z = push('merge', kind, raw.map((_, k) => sp.map(({ p, u: up }, j) => { const f = unit(sub(sp[min(L, j + 1)].p, sp[max(0, j - 1)].p)); return { p: add(p, unit(cross(f, UP)), off(k) * h(j / 2, (L - j) / 2) / wide), u: up } })), e.p, head(sub(e.p, sp[L - 1].p)))
+      merges.push(Object.assign(Z, { kind, wide, thin, fold: 0, at: u => ({ h: h(u - Z.from, Z.to - u), c: 0 }) }))
+    }
+    main('open', CHAOS.first(side))
+    const sp = turtle(CHAOS.fork), L = sp.length - 1, e = sp[L]
+    push('flow', 'fork', raw.map((_, k) => sp.map(({ p, u: up }, j) => {
+      const s = j / 2, w = smooth(s / 70) * smooth((L / 2 - s) / 70), q = j / L
+      return k ? { p: add(add(p, [1, 0, 0], off(k) + w * (11 + 2.2 * sin(s / 17))), UP, -2 * w), u: up } : { p: add(add(p, [1, 0, 0], off(k) - 11 * w), UP, 5 * w), u: up, tag: q > CHAOS.lip && q < .99 ? 'gap' : undefined }
+    })), e.p, head(sub(e.p, sp[L - 1].p)))
+    main('last', CHAOS.last(-side))
+  } else W.flows.forEach((kind, i) => {
     const spine = turtle(FLOWS[kind](side)); side = -side
     const ph = raw.map(() => [R(6.28), R(6.28), R(.8, 1.25), R(.8, 1.25)]), M = spine.length - 1, last = spine[M]
     // 水道分上下層，中途互換高度；往低處跳容易，往高處跳要等換層
@@ -181,7 +202,8 @@ export function build(id, seed = 1, N = 4) {
   // 越長的水道流速越快；再加一點隱藏的運氣。流速快的比較滑
   const mean = lanes.reduce((a, l) => a + l.length, 0) / N, luck = pick([-.018, -.009, 0, .009, .018]).sort(() => R() - .5)
   lanes.forEach((l, k) => { l.flow = clamp((l.length / mean) ** .85 + luck[k], .86, 1.16) }); const f0 = min(...lanes.map(l => l.flow)), f1 = max(...lanes.map(l => l.flow)); for (const l of lanes) l.slip = (l.flow - f0) / (f1 - f0 || 1)
-  return { id, seed, look, n: N, mid, off, name: W.name, type: W.type, lanes, hub, tubes, merges, sections, pool, sky, end: u, length: u }
+  const room = racers > 4 ? 2.5 : 2.9, seats = chaos ? Array.from({ length: racers }, (_, i) => (i - (racers - 1) / 2) * room) : null // 起點並排的位子：離中線幾公尺
+  return { id, seed, look, n: N, seats, mid, off, name: W.name, type: W.type, lanes, hub, tubes, merges, sections, pool, sky, end: u, length: u }
 }
 
 const lerpN = (a, i, f) => a[i] + (a[min(a.length - 1, i + 1)] - a[i]) * f

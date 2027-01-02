@@ -6,6 +6,7 @@ import os from 'node:os'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import QRCode from 'qrcode'
+import { relay, goodId, find } from './relay.js'
 
 const PORT = +process.env.PORT || 8090
 const TLS_PORT = +process.env.TLS_PORT || 8443
@@ -28,16 +29,11 @@ function certificate() {
   return { key: readFileSync(key), cert: readFileSync(crt) }
 }
 
-// 網頁都在 docs/（GitHub Pages 用的也是同一份）。只收單純的檔名，擋掉 .. 跳出資料夾
-const TYPE = { js: 'text/javascript', html: 'text/html', css: 'text/css', bin: 'application/octet-stream', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', json: 'application/json' }, PAGE = { '/': 'docs/party.html', '/phone': 'docs/phone.html', '/play': 'docs/index.html', '/cast': 'make/cast.html' }
-const find = path => { if (PAGE[path]) return [PAGE[path], 'text/html']; const m = path.match(/^\/((?:(?:vendor|photo)\/)?[\w.-]+\.(\w+))$/); return m && TYPE[m[2]] ? [`docs/${m[1]}`, TYPE[m[2]]] : /^\/jsm(\/\w+)+\.js$/.test(path) && [`node_modules/three/examples${path}`, TYPE.js] }
 const qr = await QRCode.toString(phoneUrl, { type: 'svg', margin: 1 })
 
 let screen = null, state = { phase: 'offline', players: {} }
 
 const isLocal = req => /^(::1|(::ffff:)?127\.0\.0\.1)$/.test(req.socket.remoteAddress || '')
-
-const word = v => String(v ?? '').replace(/[^\w-]/g, '').slice(0, 40)
 
 async function body(req) {
   let text = ''
@@ -51,14 +47,8 @@ async function handle(req, res) {
   try {
     if (req.method === 'POST' && path === '/input') {
       const m = await body(req)
-      if (!/^[\w-]{8,40}$/.test(m.id) || m.id in {}) return send('text/plain', 'bad id', 400)
-      screen?.write(`data: ${JSON.stringify({
-        id: m.id,
-        name: String(m.name || '').trim().slice(0, 8) || '玩家',
-        look: word(m.look), start: word(m.start), pose: word(m.pose), ready: m.ready === true, dash: m.dash === true,
-        steer: Math.max(-1, Math.min(1, +m.steer || 0)), dir: m.dir < 0 ? -1 : 1, aim: Math.sign(+m.aim || 0),
-        jump: m.jump >>> 0, hop: m.hop >>> 0, shake: m.shake >>> 0, kick: m.kick >>> 0, punch: m.punch >>> 0,
-      })}\n\n`)
+      if (!goodId(m.id)) return send('text/plain', 'bad id', 400)
+      screen?.write(`data: ${JSON.stringify(relay(m))}\n\n`)
       return send('application/json', JSON.stringify({ phase: screen ? state.phase : 'offline', stage: state.stage, me: state.players[m.id] }))
     }
     if (path === '/events' || path === '/state') {

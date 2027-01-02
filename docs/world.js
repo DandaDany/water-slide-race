@@ -296,7 +296,7 @@ export function makeWorld(T, renderer, cuts = []) {
     run.push(n - 1.001); flush()
   }
   // 合流區：一整片寬水道，或是大家擠在一起的大圓管
-  const hubM = keep(laneMat(look, '#ffffff', 'hub', N)), caveM = keep(laneMat(look, '#ffffff', 'cave', N, T.merges.find(m => m.kind === 'pipe').wide)), hubW = keep(waterMat(look, HUB)), caveW = keep(waterMat(look, HUB, '1.'))
+  const hubM = keep(laneMat(look, '#ffffff', 'hub', N)), caveM = keep(laneMat(look, '#ffffff', 'cave', N, T.merges.find(m => m.kind === 'pipe')?.wide)), hubW = keep(waterMat(look, HUB)), caveW = keep(waterMat(look, HUB, '1.'))
   for (const m of T.merges) { const S = wideStrips(m), Ww = wideWater(m); for (let a = m.from; a < m.to - 1; a += 22) { const b = min(m.to, a + 22), rows = Array.from({ length: 12 }, (_, i) => a + (b - a) * i / 11); for (const [st, mat, o] of [[S, m.kind === 'pipe' ? caveM : hubM, 0], [Ww, m.kind === 'pipe' ? caveW : hubW, 2]]) { const x = new THREE.Mesh(keep(sweep(T, HUB, rows, st, look)), mat); x.renderOrder = o; x.userData.u = [a, b]; x.receiveShadow = true; x.castShadow = !o; near.push(x); scene.add(x) } } }
   // 貼著水道的拱門和三角旗：東西越近、掠過得越快，速度感越強。會飛起來的坡頂、隧道、特技段不放
   const gates = Array.from({ length: N }, () => []), poles = []
@@ -311,12 +311,12 @@ export function makeWorld(T, renderer, cuts = []) {
   /** 從 p 往下一節一節接到地面；一節四公尺 */
   const pillar = (name, u, p, s) => { const low = land.height(p[0], p[2]) - .5; for (let y = p[1]; y > low; y -= 4) put(name, u, [p[0], y - 2, p[2]], [s, 1, s]) }
   // 隧道口：海島是花圈、夕陽是礦坑木架、雪山是冰柱、海底是銅管法蘭
-  { const spots = T.tubes.flatMap((q, k) => q.flatMap(([a, b]) => [[k, a, 1], [k, b, -1]])), pipe = T.merges.find(m => m.kind === 'pipe'), long = pipe.to - pipe.from; if (look !== 'ocean') spots.push([HUB, pipe.from + long * .2, 1], [HUB, pipe.to - long * .2, -1])
+  { const spots = T.tubes.flatMap((q, k) => q.flatMap(([a, b]) => [[k, a, 1], [k, b, -1]])), pipe = T.merges.find(m => m.kind === 'pipe'), long = pipe && pipe.to - pipe.from; if (pipe && look !== 'ocean') spots.push([HUB, pipe.from + long * .2, 1], [HUB, pipe.to - long * .2, -1])
     for (const [k, u, d] of spots) { const o = new THREE.Mesh(...model('portal')), F = frame(T, k, u), r = k === HUB ? pipe.wide / PI : PIPE; o.matrixAutoUpdate = false; o.matrix.makeBasis(V(...F.r).multiplyScalar(d), V(...F.n), V(...F.f).multiplyScalar(-d)).setPosition(...add(F.p, F.n, r)).scale(V(r / PIPE, r / PIPE, r / PIPE)); o.castShadow = true; o.userData.u = [u - 2, u + 2]; near.push(o); scene.add(o) }
-    if (look === 'ocean') for (const q of gulp(T, pipe)) { const o = new THREE.Mesh(keep(q.g), pm); o.castShadow = true; o.userData.u = [q.a, q.b]; near.push(o); scene.add(o) } }
+    if (pipe && look === 'ocean') for (const q of gulp(T, pipe)) { const o = new THREE.Mesh(keep(q.g), pm); o.castShadow = true; o.userData.u = [q.a, q.b]; near.push(o); scene.add(o) } }
   // 起點：滑水口後面的木平台，兩根柱子夾著橫桿（橫桿會動，在 show.js）
-  for (let k = 0; k < N; k++) {
-    const F = frame(T, k, 0), f = unit([F.f[0], 0, F.f[2]]), r = cross(f, [0, 1, 0]), at = (x, y, z) => add(add(add(F.p, r, x), f, -z), [0, 1, 0], y), tint = keep(KIT['start-paint'].material.clone()); tint.color.set(COLORS[k][1])
+  for (const [k, lane, x0] of T.seats ? T.seats.map((x, i) => [i, HUB, x]) : paint.map((_, k) => [k, k, 0])) { // 寬水道：大家並排在同一個滑水口
+    const F = frame(T, lane, 0), f = unit([F.f[0], 0, F.f[2]]), r = cross(f, [0, 1, 0]), at = (x, y, z) => add(add(add(F.p, r, x + x0), f, -z), [0, 1, 0], y), tint = keep(KIT['start-paint'].material.clone()); tint.color.set(COLORS[k][1])
     for (const m of [new THREE.Mesh(...model('start')), new THREE.Mesh(KIT['start-paint'].geometry, tint)]) { m.matrixAutoUpdate = false; m.matrix.makeBasis(V(...r), V(0, 1, 0), V(...f.map(v => -v))).setPosition(...at(0, .12, 0)); m.castShadow = m.receiveShadow = true; m.userData.u = [0, 4]; near.push(m); scene.add(m) }
     for (const x of [-1.5, 1.5]) for (const z of [.5, 4]) pillar('post-wood', 2, at(x, -.2, z), .45)
   }
@@ -341,7 +341,7 @@ export function makeWorld(T, renderer, cuts = []) {
     put(pick(names), u, [x, y - sink * s, z], flat ? [s, s * R(...flat), s * R(.8, 1.2)] : s, R(TAU), lean ? R(-lean, lean) : 0, R(.72, 1.12)); k++ } }
   // 支柱：從水道底部往下，碰到別條水道就不放
   const leg = look === 'sunset' ? 'post-wood' : 'post', under = min(...P.outer.map(p => p[1])) // 水道最低的一點
-  for (let k = 0; k < N; k++) for (let u = 16 + k * 7; u < T.end - 8; u += 31) { const z = mergeAt(T, u), F = z ? onWall(frame(T, HUB, u), z.kind === 'pipe' ? 0 : T.off(k) * z.at(u).h / z.wide, -.12, z.at(u).c) : frame(T, k, u); if (F.n[1] < .82 || T.lanes[k].tag[floor(u)] || z && (z.kind === 'pipe' ? k !== 1 : k % 3) || hypot(F.p[0] - B.p[0], F.p[2] - B.p[2]) < B.r + 4) continue; const top = add(F.p, F.n, z ? -.3 : curlAt(T, k, u) ? -.14 : under); let low = land.height(top[0], top[2]) - .6; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of grid.get(floor(top[0] / cell) + i + ',' + (floor(top[2] / cell) + j)) || []) if (q[1] < top[1] - 2 && hypot(q[0] - top[0], q[2] - top[2]) < 4.6) low = max(low, q[1] + 99); if (low > top[1] - 2.6) continue
+  for (let k = 0; k < N; k++) for (let u = 16 + k * 7; u < T.end - 8; u += 31) { const z = mergeAt(T, u), F = z ? onWall(frame(T, HUB, u), z.kind === 'pipe' ? 0 : T.off(k) * z.at(u).h / z.wide, -.12, z.at(u).c) : frame(T, k, u); if (F.n[1] < .82 || T.lanes[k].tag[floor(u)] || z && (z.kind === 'pipe' ? k !== 1 : !T.seats && k % 3) || hypot(F.p[0] - B.p[0], F.p[2] - B.p[2]) < B.r + 4) continue; const top = add(F.p, F.n, z ? -.3 : curlAt(T, k, u) ? -.14 : under); let low = land.height(top[0], top[2]) - .6; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of grid.get(floor(top[0] / cell) + i + ',' + (floor(top[2] / cell) + j)) || []) if (q[1] < top[1] - 2 && hypot(q[0] - top[0], q[2] - top[2]) < 4.6) low = max(low, q[1] + 99); if (low > top[1] - 2.6) continue
     if (!z) set('post-head', u, new THREE.Matrix4().makeBasis(V(...F.r), V(...F.n), V(...F.f.map(v => -v))).setPosition(...top)); const p = z ? top : add(top, F.n, -1); pillar(leg, u, p, 1); put('post-foot', u, [p[0], land.height(p[0], p[2]), p[2]], 1, u) }
   const fam = { tropic: 'B', snow: 'A', sunset: 'C', ocean: 'B' }[kind], rocks = Object.keys(ROCK).filter(n => n[0] === fam)
   if (kind === 'tropic') {

@@ -3,7 +3,7 @@ import * as g from './docs/game.js'
 import { WORLDS } from './docs/tracks.js'
 export function race(id, seed, setups, dt = 1 / 40, level = seed % 3) {
   const N = setups.length, W = g.makeStage(id, seed, [], N, level)
-  W.riders = setups.map((s, i) => Object.assign(g.makeRider(s.id || `r${i}`, `r${i}`, s.start, (i + seed) % N), { set: s, bot: !s.human }))
+  W.riders = setups.map((s, i) => Object.assign(g.makeRider(s.id || `r${i}`, `r${i}`, s.start, (i + seed) % N, g.seat(W, (i + seed) % N)), { set: s, bot: !s.human }))
   for (let i = 0; i < 120; i++) g.hold(W, r => ({ start: r.start, shake: Math.floor(i / 40 * (r.set.shake ?? 2 + 4 * r.set.skill)) }), 1 / 40) // 倒數三秒，技術好的搖得快
   while (W.t < 160 && !W.riders.every(r => r.time)) g.tick(W, r => g.brain(W, r, r.set.skill, r.set.style), dt)
   return W

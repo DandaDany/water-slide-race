@@ -10,7 +10,9 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THR
 // ───────── 模型 ─────────
 const picture = async url => { const t = new THREE.Texture(await createImageBitmap(await (await fetch(url)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t }
 const FACE = { value: null }, SKIN = { value: null } // 十五張臉加髮絲、男女共用的皮膚細節
-export async function loadCast(url = 'cast.bin') {
+let once // 選角畫面和遊戲共用同一份，不用下載兩次；失敗了下次再試
+export const loadCast = () => once ??= fetchCast().catch(e => { once = null; throw e })
+async function fetchCast(url = 'cast.bin') {
   const [face, skin] = await Promise.all([picture('kit/cast.webp'), picture('kit/skin.webp')]); FACE.value = face; SKIN.value = skin
   const buf = await new Response((await fetch(url)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), size = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, size))), base = 4 + size, out = {}
   for (const c of head) {

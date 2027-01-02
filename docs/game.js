@@ -7,6 +7,8 @@ export const BASE = 26, RIDE = 1.45, G = 15, LIFT = 29, STAGES = 3
 export const SPEED = .84
 /** 畫面上的時速。到 100 攻擊就會把人打飛出水道 */
 export const kmh = v => v * 3.6 * SPEED, FLY = 100 / 3.6 / SPEED
+/** 攻擊：按下去一定揮。early 提早按也算幾秒、open 命中窗口開多久、rest 揮空後隔多久能再揮（打中要等比較久，看武器的 cool）、wind／windBot 出手前的預備 */
+export const SWING = { early: .18, open: .14, rest: .5, wind: .16, windBot: .42, reach: 1.15 }
 /** 幾個人比賽就有幾條水道；真人不夠就由電腦補滿 */
 export const racers = humans => max(4, humans + 1)
 export const POINTS = [10, 7, 5, 3, 2]
@@ -53,6 +55,44 @@ export const EVENTS = {
   jet: { name: '空投水上摩托車', icon: '🪂', good: true, tip: '搶摩托車', ends: ['摩托車', '投錯成保齡球', '水豚已經坐在上面'] },
 }
 
+// ───────── 亂鬥水道的機關。w 是地上警示範圍的半徑（公尺），name 會寫在前方的告示牌上 ─────────
+export const GAGS = {
+  tuna: { name: '旋轉鮪魚', tip: '跟著轉向飛、逆著被打', len: 4.7, h: 1.3, spin: 1.5, color: '#ff5a4d' },
+  belly: { name: '肚皮彈床', tip: '撞正中間彈最遠', rx: 2.9, ru: 6.2, h: 1.5, color: '#ffc21a' },
+  toilet: { name: '巨型馬桶', tip: '冒泡就快閃', r: 1.9, pull: 5, period: 7, warn: 1.7, flush: 2.3, color: '#2fa8ff' },
+  portal: { name: '隨機傳送門', tip: '去哪裡看運氣', r: 1.5, h: 3.4, color: '#a06bff' },
+}
+/** 傳送門的去處和權重（合計 100）。只有跑規則的那台機器會抽，手機只收結果 */
+export const WARPS = { finish: { name: '直達終點！', w: 4 }, start: { name: '送回起點…', w: 6 }, ahead: { name: '往前傳送', w: 52 }, back: { name: '往後傳送', w: 38 } }
+/** 每人一場最多用幾次傳送門；被送回起點或已經用過一次以後，只會往前送，所以不可能一直繞 */
+export const WARP_MAX = 3
+/** 機關在哪條水道上：主水道的不用寫 k；分流右支線的傳送門是 k = 1 */
+export const gagLane = g => g.k ?? HUB
+/** 鮪魚現在轉到幾度：0 指向右邊，90 度指向前方 */
+export const tunaAt = (g, t) => g.phase + t * GAGS.tuna.spin * g.way
+/** 馬桶現在演到哪：calm 平靜、warn 冒泡警告、flush 沖水；q 是這一段演了多少 */
+export function toiletAt(g, t) { const G = GAGS.toilet, s = (t + g.phase) % G.period, a = G.period - G.warn - G.flush; return s < a ? ['calm', s / a] : s < a + G.warn ? ['warn', (s - a) / G.warn] : ['flush', (s - a - G.warn) / G.flush] }
+/** 第 i 位選手在起點的位置；舊賽道是每人一條水道，不用另外排 */
+export const seat = (W, i) => W.T.seats ? { k: HUB, x: W.T.seats[i] } : {}
+
+/** 亂鬥水道：機關的位置固定好認，障礙和道具每次不同 */
+function makeChaos(seed, N) {
+  const T = build('chaos', seed, N), R = rng(seed * 31 + 7), items = [], side = () => R() < .5 ? -1 : 1, [A, , B] = T.sections, lane = T.sections[1]
+  const put = (type, k, u, x = 0, o) => items.push({ id: items.length, type, k, u, x, gone: 0, supply: type === null, ...o }), rush = (k, u, x, o) => put(null, k, u, x, { type: 'rush', always: 'rush', ...o }), lend = (k, u, s, x) => put(null, k, u, s * x, { side: s })
+  const s1 = side(), s2 = side(), gags = [['tuna', A.from + 175, 0], ['portal', A.from + 265, s1 * 3.3], ['belly', A.from + 345, 0], ['toilet', B.from + 205, s2 * 1.9], ['portal', B.from + 330, -s2 * 3.3], ['tuna', B.from + 440, 0], ['belly', B.from + 560, s1 * 1.5], ['portal', B.from + 670, s2 * 3.3], ['toilet', B.from + 780, 0], ['tuna', B.from + 900, 0], ['belly', B.from + 1030, -s1 * 1.5]].map(([type, u, x], id) => ({ id, type, u, x, way: side(), phase: R(6.28), hit: -9 }))
+  gags.splice(3, 0, { id: gags.length, type: 'portal', k: 1, u: lane.from + 160, x: 0, r: 2.2, way: 1, phase: 0, hit: -9 }) // 右支線中段就是傳送門：跟水道一樣寬，選右邊一定滑得進去
+  const busy = (u, pad) => gags.some(g => abs(g.u - u) < pad)
+  let n = 0; for (const S of [A, B]) for (let u = S.from + (S.from ? 45 : 85); u < S.to - 45; u += 33 + R(7)) {
+    if (busy(u, 21)) continue; const s = side(), rim = S.at(u).h - 1.5, kind = n++ % 4
+    if (kind === 0) { lend(HUB, u, s, rim); rush(HUB, u + 9, -s * 2, { r: 1.4 }) } // 道具和加速分兩邊，要選
+    if (kind === 1) { for (const x of [-3.4, -1.1, 1.2]) put('duck', HUB, u, x * s, 0); rush(HUB, u + 2, s * 3.6, { r: 1.2 }) } // 一排鴨子留一個洞，洞裡有加速
+    if (kind === 2) { lend(HUB, u, -1, rim); lend(HUB, u + 3, 1, rim); put(n > 8 ? 'capy' : 'crab', HUB, u + 12, 0, n > 8 ? { r: 1 } : { w: 2.4 }) }
+    if (kind === 3) { rush(HUB, u, 0, { r: 1.6 }); put('puffer', HUB, u + 14, s * 1.5) }
+  }
+  const lip = lane.marks[0].gap[0]; rush(0, lip - 46, 0); rush(0, lip - 16, 0); put('duck', 0, lip - 32, .9); lend(1, lane.from + 55, 1, 1.25); rush(1, lane.from + 105, 0); lend(1, lane.from + 145, -1, 1.25)
+  return { T, items, gags, fling: { u: lip, from: lane.from, to: lane.to }, gate: gags[3], events: [], best: 0, level: 0, riders: [], shots: [], t: 0, R, slow: null, joke: 0 }
+}
+
 /** 排出三關：前兩關輪流用四個世界，最後一關固定是驚喜關，分數加倍 */
 export function plan(rand = Math.random, last = []) {
   const all = Object.keys(WORLDS).sort(() => rand() - .5).sort((a, b) => last.includes(a) - last.includes(b))
@@ -69,6 +109,7 @@ export function shapeOf(T, k, a, b) {
 }
 /** deck 指定這一關先用哪幾種事件，沒指定就隨機；level 是第幾關（0 起），越後面越會騙人 */
 export function makeStage(id, seed, deck = [], N = 4, level = 0) {
+  if (id === 'chaos') return makeChaos(seed, N)
   const T = build(id, seed, N), R = rng(seed * 31 + 7), items = [], off = () => (R() < .5 ? -1 : 1) * R(.4, 1) // 障礙偏一邊，另一邊一定過得去
   const put = (type, k, u, x = 0, o) => items.push({ id: items.length, type, k, u, x, gone: 0, supply: type === null, ...o })
   const lend = (k, u, side, x = 1.25) => put(null, k, u, side * x, { side }), side = () => R() < .5 ? -1 : 1 // 水道旁有人拿著道具，要靠過去拿
@@ -169,9 +210,9 @@ export function makeRider(id, name, start, i, extra) {
     id, name, start: S, power: 0, launch: wait ? { at: null, s: STARTS[S].back, pump: 0 } : null, k: i, x: 0, vx: 0, u: 0, v: wait ? 0 : 27, y: 0, vy: 0, air: false, pose: 'sit', steer: 0,
     stam: 70, dash: false, arm: 1, xp: 0, balls: 0, armed: -9, lost: -9, lock: null, rest: 0, trick: null, tricks: 0, left: 0, ring: false, gear: null, plus: 0, plusTo: 0,
     stun: 0, safe: 0, hang: 0, hop: null, sea: null, carry: null, stuck: null, toss: -9, kicked: -1, alert: null, last: -99,
-    atk: null, cool: 0, mute: 0, clash: 0, ko: null, flat: 0, foe: null, mercy: 0, capy: null, pal: false, big: 0, heavy: 0, look2: {}, // look2：身體變化到幾秒為止
+    atk: null, swing: 0, swings: 0, cool: 0, warps: 0, warpAt: -99, sent: false, note: null, clash: 0, ko: null, flat: 0, foe: null, mercy: 0, capy: null, pal: false, big: 0, heavy: 0, look2: {}, // look2：身體變化到幾秒為止
     n: null, want: 0, time: 0, event: '', buzz: '', events: 0,
-    stats: { falls: 0, hops: 0, bumps: 0, bumped: 0, food: 0, top: 0, hits: 0, stuck: 0, fooled: 0, kicks: 0, blocks: 0, rides: 0, air: 0, kos: 0, knocked: 0, capy: 0, squash: 0, miss: 0, tricks: 0, flops: 0, snipes: 0 }, ...extra,
+    stats: { falls: 0, hops: 0, bumps: 0, bumped: 0, food: 0, top: 0, hits: 0, stuck: 0, fooled: 0, kicks: 0, blocks: 0, rides: 0, air: 0, kos: 0, knocked: 0, capy: 0, squash: 0, miss: 0, tricks: 0, flops: 0, snipes: 0, warps: 0, flushed: 0, flings: 0, bounces: 0 }, ...extra,
   }
 }
 export const say = (r, buzz) => { r.buzz = buzz; r.events++ }
@@ -205,7 +246,7 @@ const hug = (W, r) => { r.capy = { t: W.t, end: W.t + HUG }; r.safe = W.t + HUG 
 
 // ───────── 起跳 ─────────
 /** 滑水口後面的平台：往後 s 公尺、離甲板 y 公尺 */
-export function padAt(T, k, s = 0, y = 0) { const F = frame(T, k, 0), f = unit([F.f[0], 0, F.f[2]]); return { p: add(add(F.p, f, -s), [0, 1, 0], .12 + y), f, n: [0, 1, 0], r: cross(f, [0, 1, 0]) } }
+export function padAt(T, k, s = 0, y = 0, x = 0) { const F = frame(T, k, 0), f = unit([F.f[0], 0, F.f[2]]), r = cross(f, [0, 1, 0]); return { p: add(add(add(F.p, r, x), f, -s), [0, 1, 0], .12 + y), f, n: [0, 1, 0], r } }
 /** 起跑前抓著橫桿：站和躺可以一直換。開始倒數（on）後，每搖一下手機多一點氣，停下來會慢慢漏掉 */
 export function hold(W, inputs, dt, on = true) {
   for (const r of W.riders) {
@@ -216,7 +257,7 @@ export function hold(W, inputs, dt, on = true) {
 /** 起跳演到哪：rise 站的往下蹲、躺的撐起來；run 助跑；jump 跳出去，腳先進水道 */
 export function leapOf(W, r) { const S = STARTS[r.start], q = W.t - r.launch.at; return q < S.rise ? ['rise', q / S.rise] : q < S.rise + S.run ? ['run', (q - S.rise) / S.run] : ['jump', clamp((q - S.rise - S.run) / S.fly, 0, 1)] }
 
-// ───────── 攻擊：兩個人距離重疊時甩手機。上下甩是踢，左右甩是打 ─────────
+// ───────── 攻擊：按攻擊鍵就揮，旁邊有沒有人都可以；揮到的那一小段時間裡碰得到人才算打中 ─────────
 const able = (W, r) => !(r.time || r.sea || r.carry || r.hop || r.ko || r.capy || r.u < 60)
 /** 兩人橫向差多少；圓管裡繞一圈算最近的那邊 */
 const apart = (W, a, b) => { const c = curlAt(W.T, a.k, a.u), d = abs(a.x - b.x); return c > .11 ? min(d, 2 * PI / c - d) : d }
@@ -227,15 +268,32 @@ function touch(W, r, g, k = 1) {
   if (r.k >= HUB || g.k >= HUB || abs(g.k - r.k) > 1 || du > 2.7 * k || curlAt(W.T, r.k, r.u) || curlAt(W.T, g.k, g.u)) return false
   return len(sub(frame(W.T, r.k, r.u).p, frame(W.T, g.k, g.u).p)) < 8.2 * k / long * (1 + (long - 1) * .4)
 }
-/** 現在打得到誰 */
-export function foe(W, r) { if (!able(W, r)) return null; let best = null, n = 9; for (const g of W.riders) { const d = abs(g.u - r.u); if (g !== r && d < n && g.safe <= W.t && able(W, g) && touch(W, r, g)) { best = g; n = d } } return best }
+/** 現在打得到誰。k 是範圍放大幾倍 */
+export function foe(W, r, k = 1) { if (!able(W, r)) return null; let best = null, n = 9; for (const g of W.riders) { const d = abs(g.u - r.u); if (g !== r && d < n && g.safe <= W.t && able(W, g) && touch(W, r, g, k)) { best = g; n = d } } return best }
+/** 現在能不能揮：只有起跳前、完賽、摔倒、暈、被抱住、在空中被載走時不行 */
+export const canSwing = (W, r) => !(r.launch || r.time || r.sea || r.ko || r.capy || r.carry || r.atk || r.stun > W.t || r.cool > W.t)
+/** 攻擊鍵：這一步有沒有按、按著不放都只算一次，因為輸入是「按過幾次」的計數 */
+function swing(W, r, pressed) {
+  const t = W.t; if (pressed) r.swing = t + SWING.early; if (r.swing <= t || !canSwing(W, r)) return
+  const A = ARMS[r.arm], way = r.swings++ % 2 ? 'kick' : 'punch', prey = r.bot && foe(W, r); r.swing = 0; r.lock = null
+  r.atk = { kind: r.arm > 1 ? A.id : way, way, to: null, t, v: r.v, for: r.bot ? SWING.windBot : SWING.wind }; r.cool = t + r.atk.for + SWING.rest; say(r, 'swing'); if (prey && !prey.bot) say(prey, 'aimed')
+}
+/** 出手後每一步檢查有沒有打到人 */
+function strike(W, r) {
+  const a = r.atk, t = W.t, at = t - a.t
+  if (!a.done && at >= a.for) {
+    const g = foe(W, r, SWING.reach)
+    if (g) { a.done = true; a.to = g.id; a.hitAt = t; if (r.arm === TOP) spend(r); knock(W, r, g, a.kind) } else if (at > a.for + SWING.open) { a.done = true; r.stats.miss++; say(r, 'miss') } // 揮空沒有懲罰，只是要等下一拳
+  }
+  if (r.atk && t > (a.hitAt ?? a.t + a.for) + .35) r.atk = null
+}
 /** 打中：暈倒、身體亂甩、落後；攻擊的人時速破百就直接打飛出水道 */
 export function knock(W, r, g, kind, v = 0) {
   const { t, T } = W, A = ARMS[kind === 'ball' ? TOP : r.arm]; r.cool = max(r.cool, t + A.cool); r.last = t; r.stats.kos++; W.slow = { t, by: r.id, to: g.id, kind, fly: false }; r.safe = max(r.safe, t + .8)
   if (g.big > t || guard(g)) { g.safe = t + 1.2; g.stats.blocks++; r.v *= .85; r.stats.kos--; W.slow = null; say(g, 'block'); say(r, 'block'); return }
   const F = frame(T, g.k, g.u), side = sign(g.k === r.k ? g.x - r.x : g.k - r.k) || (W.R() < .5 ? -1 : 1); g.stats.knocked++; g.mercy = t + 6; boost(r, 5, 1.2, t); if (kind !== 'ball') arm(W, r); say(r, kind)
   if (max(r.v, r.atk?.v || 0, v) >= FLY) { W.slow.fly = true; const v = add(add(F.f.map(v => v * (r.v * .5)), F.r, side * 10), [0, 1, 0], 14); return fall(W, g, g.u, g.k, v) }
-  disarm(W, g); g.ko = { t, for: A.ko, kind, side }; g.v *= .55; g.stuck = g.gear = g.atk = null; g.plusTo = 0; g.vx = side * 3; say(g, 'ko')
+  disarm(W, g); g.ko = { t, for: A.ko, kind, side }; g.v *= .55; g.stuck = g.gear = g.atk = null; g.plusTo = 0; g.vx = side * (T.seats && g.k === HUB ? 11 : 3); say(g, 'ko') // 寬水道有空間，打得飛比較遠
 }
 
 /** 全場往前算一小步 */
@@ -252,11 +310,7 @@ export function tick(W, inputs, dt) {
     }
     step(W, r, inputs(r), dt, order.indexOf(r) / max(1, riders.length - 1))
   }
-  for (const r of riders) if (r.atk) {
-    const a = r.atk, g = riders.find(q => q.id === a.to)
-    if (!a.done && t >= a.t + a.for) { a.done = true; if (able(W, r) && g && g.safe <= t && able(W, g) && touch(W, r, g, 1.35)) knock(W, r, g, a.kind); else if (able(W, r)) { r.stun = t + .45; r.v *= .85; r.stats.miss++; say(r, 'miss') } } // 揮空的人自己滑倒
-    if (r.atk && t > a.t + a.for + .35) r.atk = null
-  }
+  for (const r of riders) if (r.atk) strike(W, r)
   // 同水道互撞
   for (let i = 0; i < riders.length; i++) for (let j = i + 1; j < riders.length; j++) {
     const a = riders[i], b = riders[j]; if (a.k !== b.k || abs(a.u - b.u) > 2.1 || apart(W, a, b) > 1.3 || [a, b].some(r => r.hop || r.sea || r.carry || r.time || r.u < 60)) continue
@@ -289,34 +343,32 @@ function gapLeft(T, r) { const tag = T.lanes[r.k]?.tag; let n = 0; while (tag?.[
 function plunge(r, c) { const a = r.x * c; r.y = 2 * abs(Math.cos(a)) / c; r.x = sign(a) * (PI - abs(a)) / c; r.vx = r.vy = 0; r.air = r.flew = true }
 
 const spend = r => { if (!--r.balls) r.arm-- }
-/** 有水球時，前面的人會閃紅光一小段時間，這時甩手機就丟過去 */
+/** 有水球時，前面的人會閃紅光一小段時間，這時按攻擊就丟過去；沒鎖定就是一般揮擊 */
 function aimAt(W, r, hit) {
   const { t, T } = W; if (r.arm < TOP || r.foe || r.atk || r.stun > t || !able(W, r)) { r.lock = null; return }
   const ok = g => g !== r && able(W, g) && g.safe <= t && g.u - r.u > 7 && g.u - r.u < 62 && (g.k === r.k || r.k < HUB && g.k < HUB && !curlAt(T, r.k, r.u) && !curlAt(T, g.k, g.u))
   if (r.lock) { const g = W.riders.find(q => q.id === r.lock.to); if (t > r.lock.end || !ok(g)) { r.lock = null; r.rest = t + 1.6 } }
   else if (t > r.rest && r.cool <= t && !W.items.some(i => !i.supply && i.k === r.k && i.u > r.u && i.u < r.u + 32)) { const g = W.riders.filter(ok).sort((a, b) => a.u - b.u)[0]; if (g) { r.lock = { to: g.id, t, end: t + 2.4 }; say(r, 'lock') } } // 前面有障礙要跳時先不瞄準
-  if (!r.lock || !(hit.punch || hit.kick || hit.hop || hit.jump)) return
-  const g = W.riders.find(q => q.id === r.lock.to); W.shots.push({ type: 'ball', from: r.id, to: g.id, t, v: r.v, for: clamp((g.u - r.u) / 42, .5, 1.15) }); r.toss = t; r.cool = t + ARMS[TOP].cool; r.mute = t + .6; r.rest = t + 1.6; r.lock = null; spend(r); say(r, 'toss'); say(g, 'aimed')
+  if (!r.lock || !hit.attack || r.cool > t) return
+  const g = W.riders.find(q => q.id === r.lock.to); W.shots.push({ type: 'ball', from: r.id, to: g.id, t, v: r.v, for: clamp((g.u - r.u) / 42, .5, 1.15) }); r.toss = t; r.cool = t + ARMS[TOP].cool; r.rest = t + 1.6; r.lock = null; hit.attack = false; spend(r); say(r, 'toss'); say(g, 'aimed')
 }
 /** 特技做完平安落水：武器升一級、回體力 */
 function praise(W, r) { if (!r.tricks) return; arm(W, r, r.tricks / 2); r.stam = min(100, r.stam + 30 * r.tricks); r.stats.tricks += r.tricks; boost(r, 7, 1.3, W.t); r.tricks = 0; say(r, 'trick') }
 const REST = { steer: 0, pose: 'sit' }
 function step(W, r, input, dt, behind) {
-  const { T, t, items } = W, keys = ['jump', 'hop', 'shake', 'kick', 'punch'], now = r.n ??= Object.fromEntries(keys.map(k => [k, input[k] || 0]))
+  const { T, t, items } = W, keys = ['jump', 'hop', 'shake', 'attack'], now = r.n ??= Object.fromEntries(keys.map(k => [k, input[k] || 0]))
   if (r.time) { r.v = max(0, r.v - 30 * dt); if (r.after < DIVE && r.after + dt >= DIVE) { r.land = t; r.slam = 15; say(r, 'splash') } r.after += dt; return }
-  const hit = {}; for (const k of keys) { hit[k] = k === 'shake' ? clamp((input[k] || 0) - now[k], 0, 4) : (input[k] || 0) !== now[k]; now[k] = input[k] || 0 }
+  const hit = {}; for (const k of keys) { hit[k] = k === 'shake' ? clamp((input[k] || 0) - now[k], 0, 4) : k === 'attack' ? (input[k] || 0) > now[k] : (input[k] || 0) !== now[k]; now[k] = input[k] || 0 } // 攻擊只認變多：手機重新整理後從 0 開始數，不能因此多揮一拳
   if (r.launch) {
     const S = STARTS[r.start], L = r.launch; L.at ??= t; if (t - L.at < S.rise + S.run + S.fly) return
-    r.launch = null; r.u = S.to; r.v = S.v + S.plus * r.power; r.land = t; r.slam = 7 + 6 * r.power; boost(r, 7 * r.power, 2, t); r.safe = t + 1; say(r, r.power > .85 ? 'perfect' : 'land')
+    r.launch = null; r.u = S.to; r.swing = 0; r.v = S.v + S.plus * r.power; r.land = t; r.slam = 7 + 6 * r.power; boost(r, 7 * r.power, 2, t); r.safe = t + 1; say(r, r.power > .85 ? 'perfect' : 'land')
   }
   if (r.ko) { if (t > r.ko.t + r.ko.for) { r.ko = null; r.safe = t + 2.2; boost(r, 10, 2.2, t); say(r, 'rage') } else { input = { ...REST, dir: 1, pose: input.pose === 'auto' ? 'auto' : 'sit' }; for (const k of keys) hit[k] = false } } // 爬起來的人短暫無敵，還有一次復仇加速
   if (r.capy && t > r.capy.end) { r.capy = null; r.pal = true; say(r, 'pal') }
   r.steer = clamp(input.steer, -1, 1)
-  // 打得到人的時候，甩手機就是攻擊，不會變成跳或換水道
-  const prey = foe(W, r); r.foe = prey && r.cool <= t && !r.atk ? prey.id : null
-  if (r.foe && r.stun <= t) { const way = hit.punch || hit.hop ? 'punch' : hit.kick || hit.jump ? 'kick' : '', A = ARMS[r.arm]; if (way) { r.atk = { kind: r.arm > 1 ? A.id : way, way, to: prey.id, t, v: r.v, for: r.bot ? .5 : .16 }; r.cool = t + A.cool; r.mute = t + .6; r.foe = r.lock = null; if (r.arm === TOP) spend(r); if (r.bot && !prey.bot) say(prey, 'aimed') } }
-  aimAt(W, r, hit)
-  if (r.mute > t) hit.hop = hit.jump = false
+  // foe 只是提示「現在揮會中」，不影響能不能揮；跳和換水道是別的動作，不會互相吃掉
+  r.foe = r.cool <= t && !r.atk && foe(W, r)?.id || null
+  aimAt(W, r, hit); swing(W, r, hit.attack)
   if (r.stuck) {
     r.stuck.left -= hit.shake + dt * .8
     if (r.stuck.left <= 0) { // 小孩甩掉後會飛去抱前面的人
@@ -328,6 +380,7 @@ function step(W, r, input, dt, behind) {
     if (t - r.sea.t < r.sea.for) return
     const s = r.sea; r.k = s.k; r.u = s.u; r.x = r.vx = 0; r.v = 15; r.safe = t + 2; r.sea = null; r.last = -99; if (s.v) { boost(r, 10, 2.4, t); say(r, 'rage') }
   }
+  if (r.carry?.for) return ride(W, r, dt)
   const from = r.u
   if (r.carry?.kind === 'leg') { // 滑在章魚腿上：照樣能左右移動，只是不會掉下去
     const c = r.carry, L = legOf(W, c.e); r.pose = POSES[input.pose] ? input.pose : 'sit'; r.x += (r.steer * .95 - r.x) * min(1, 5 * dt); r.y = max(0, r.y - 8 * dt); r.v += (44 - r.v) * min(1, 2.2 * dt); r.u += r.v * dt * LEG / L.long; r.stats.top = max(r.stats.top, r.v)
@@ -346,6 +399,7 @@ function step(W, r, input, dt, behind) {
   const P = POSES[r.pose], F = frame(T, r.k, r.u), lane = T.lanes[r.k] || { flow: 1, slip: 0 }, stunned = r.stun > t || !!r.ko, S = sectionAt(T, r.u), zone = r.k === HUB && mergeAt(T, r.u), c = curlAt(T, r.k, r.u), pipe = c > .11
 
   // 換水道：獨立的動作，只看 hop，不看傾斜
+  if (hit.hop && T.seats && zone && !stunned) { r.vx = (input.dir < 0 ? -1 : 1) * 15; say(r, 'land') } // 主水道沒有別條可以換，改成往旁邊閃一步
   if (hit.hop && !r.hop && (!r.air || r.flew) && !stunned && r.k < HUB) { // 飛在空中也能換
     const dir = input.dir < 0 ? -1 : 1, a = aim(W, r, dir)
     if (a?.result === 'lie' || a?.result === 'far') say(r, 'no')
@@ -353,7 +407,7 @@ function step(W, r, input, dt, behind) {
   }
   // 起跳；特技入口抓準時機有加速。倒掛在天花板上跳，就是往下掉
   if (r.trick && t >= r.trick.t + TRICK) { r.trick = null; r.tricks++ }
-  if (r.air && r.flew && !r.trick && !stunned && r.left > .3 && (hit.jump || hit.kick)) { r.trick = { t, n: r.tricks }; say(r, 'spin') } // 騰空時往上翻：做特技，來不及轉完就摔
+  if (r.air && r.flew && !r.trick && !stunned && r.left > .3 && hit.jump) { r.trick = { t, n: r.tricks }; say(r, 'spin') } // 騰空時往上翻：做特技，來不及轉完就摔
   else if (hit.jump) r.want = t + .22
   if (S?.kicks && r.kicked !== S.from && hit.jump) {
     const late = (S.kicks[r.k] - r.u) * F.ds / max(r.v, 5)
@@ -408,7 +462,59 @@ function step(W, r, input, dt, behind) {
     r.k = h.to; r.x = -h.dir * (h.result === 'edge' ? 1.7 : .8); r.vx = 0; r.land = t; r.slam = 7; r.stats.hops++
     if (h.result === 'edge') { r.hang = t + 1; r.v *= .6; r.safe = t + .5; say(r, 'edge') } else { r.safe = max(r.safe, t + .3); say(r, 'land') } r.trick = null; praise(W, r)
   }
+  if (W.gags) gags(W, r, dt, from)
   pass(W, r, from, behind)
+}
+
+// ───────── 亂鬥水道的機關和飛行 ─────────
+/** 飛到別處：飛出場（fling）或傳送門（warp）。飛的時候還能左右移動，決定落在哪裡 */
+function ride(W, r, dt) {
+  const c = r.carry, t = W.t; c.x = clamp(c.x + r.steer * 6 * dt, -4, 4); if (c.kind === 'warp' && !c.moved && t >= c.t + c.for / 2) { c.moved = true; r.u = c.u; r.k = HUB; r.x = c.x }
+  if (t < c.t + c.for) return
+  r.carry = null; r.k = HUB; r.u = c.u; r.x = c.x; r.vx = r.y = r.vy = 0; r.air = r.flew = false; r.v = c.v; r.safe = t + 1.6; r.land = t; r.slam = 11; say(r, 'land')
+}
+function carry(W, r, kind, sec, u, v, o) { r.carry = { kind, t: W.t, for: sec, from: spot(W, r), u, v, x: clamp(r.x, -3, 3), ...o }; r.air = r.flew = false; r.y = r.vy = r.vx = r.dash = 0; r.atk = r.trick = r.stuck = r.hop = r.foe = r.lock = null; r.tricks = 0 }
+/** 落點一定要在主水道上，而且不能正好落在機關上 */
+export function landing(W, u) {
+  u = clamp(u, 12, W.T.end - 14); const f = W.fling; if (u > f.from - 50 && u < f.to + 8) u = u < (f.from + f.to) / 2 ? f.from - 60 : f.to + 20
+  for (const g of W.gags) if (u > g.u - 24 && u < g.u + 8) u = g.u + 10
+  return u
+}
+/** 左線的盡頭：夠快就飛過一大段，普通就剛好接上，太慢會飛不過去、掉回分流前面 */
+export const flingOf = (W, r) => r.stun > W.t || r.v < 23 ? 'short' : r.v >= 33 ? 'far' : 'mid'
+function fling(W, r) {
+  const f = W.fling, how = flingOf(W, r), [u, sec, h, v, name] = { short: [f.from - 60, 1.9, 9, 20, '飛不過去…'], mid: [f.to + 30, 2.1, 12, 30, '飛出場！'], far: [f.to + 125, 2.7, 19, 34, '超級大飛！'] }[how]
+  carry(W, r, 'fling', sec, landing(W, u), v, { h, how }); r.stats.flings++; r.note = { t: W.t, text: name }; say(r, 'launch')
+}
+/** 抽一個去處。規則只有這一處：用過一次或去過起點之後，就只會往前送 */
+export function drawWarp(W, r, roll = W.R()) { if (r.sent || r.warps > 0) return 'ahead'; let n = roll * 100; for (const [k, s] of Object.entries(WARPS)) if ((n -= s.w) < 0) return k; return 'ahead' }
+/** 走進傳送門。終點不是直接判完賽，而是放到終點線前，自己滑過去；起點只是換位置，時間和分數都留著 */
+export function warp(W, r, g, to = drawWarp(W, r)) {
+  const end = W.T.end, u = to === 'finish' ? end - 14 : to === 'start' ? 12 : landing(W, to === 'ahead' ? min(g.u + 90 + W.R(110), end - 90) : g.u - 90 - W.R(90))
+  carry(W, r, 'warp', 1.1, u, to === 'start' ? 30 : 28, { to, gate: g.id }); r.warps++; r.sent ||= to === 'start'; r.warpAt = W.t; r.stats.warps++; r.note = { t: W.t, text: WARPS[to].name }; g.hit = W.t; (W.log ??= []).push({ id: r.id, t: W.t, to, from: g.u, u }); say(r, 'warp')
+}
+function gags(W, r, dt, from) {
+  const { T, t } = W; if (r.carry || r.sea || r.k === HUB && !mergeAt(T, r.u)) return
+  const solid = r.safe <= t && !r.ko && !r.capy && r.gear?.type !== 'jet'
+  for (const g of W.gags) {
+    if (gagLane(g) !== r.k) continue; const G = GAGS[g.type], dx = r.x - g.x, dz = r.u - g.u; if (abs(dz) > 14) continue
+    if (g.type === 'portal') { if (r.u > g.u - .8 && from < g.u + .8 && abs(dx) < (g.r ?? G.r) && r.y < G.h && r.warps < WARP_MAX && t - r.warpAt > 4) return warp(W, r, g) }
+    if (g.type === 'tuna' && solid && r.y < G.h && !(r.big > t)) {
+      const a = tunaAt(g, t), c = Math.cos(a), s = sin(a), along = dx * c + dz * s, off = abs(dx * s - dz * c), pole = hypot(dx, dz) < .9
+      if (!pole && (along < 0 || along > G.len || off > .75)) continue
+      const ahead = dx * g.way > 0; g.hit = t; r.air = r.flew = true; r.vx = (sign(dx) || 1) * 8 // 魚在右半邊時往哪掃，看轉向：往前掃就把人送出去，往後掃就打回來
+      if (ahead && !pole) { r.vy = 9; r.v = max(r.v, 30); boost(r, 12, 1.8, t); r.safe = t + 1.2; r.stats.bounces++; say(r, 'boing') }
+      else if (guard(r)) { r.vy = 4; r.safe = t + 1.2; say(r, 'block') } else { r.vy = 7; hurt(W, r, .7, .4); say(r, 'hit') }
+    }
+    if (g.type === 'belly' && r.y < G.h && !(t - (r.bellyAt ?? -9) < .8) && (dx / G.rx) ** 2 + (dz / G.ru) ** 2 < 1) {
+      const mid = abs(dx) < 1; g.hit = r.bellyAt = t; r.air = r.flew = true; r.trick = null; r.vy = mid ? 15 : 10; r.vx = dx * 4.5; r.stats.bounces++; if (mid) boost(r, 11, 1.8, t); else r.v *= .8; r.safe = max(r.safe, t + .5); say(r, 'boing') // 撞正中間彈高又加速；撞到邊邊就往旁邊滾
+    }
+    if (g.type === 'toilet' && toiletAt(g, t)[0] === 'flush' && r.safe <= t && r.y < .9 && !(r.big > t)) {
+      const d = hypot(dx, dz); if (d > G.pull) continue
+      if (d < G.r) { g.hit = t; r.stats.flushed++; r.note = { t, text: '被沖走了…' }; return fall(W, r, landing(W, g.u + 12)) } // 掉進水管，幾秒後被海鷗叼回馬桶後面
+      const k = (1 - d / G.pull) * (r.dash ? .35 : 1); r.vx -= dx / d * 46 * k * dt; r.v = max(9, r.v - 26 * k * dt) // 邊緣只是被吸過去，衝刺比較掙得脫
+    }
+  }
 }
 
 // 處理這一步經過的補給、障礙、事件
@@ -416,6 +522,7 @@ function pass(W, r, from, behind) {
   const { T, t, items, events } = W, P = POSES[r.pose], busy = r.hop || r.carry, zone = mergeAt(T, r.u)
   if (zone && r.k < HUB && !busy) { const h = bed(T.look, r.x); r.x += T.off(r.k); r.k = HUB; r.vx = 0; r.alert = null; if (h > .1) { r.y += h; r.air = true } } // 進合流區；貼在水道邊上的人從邊上滑下來
   else if (!zone && r.k === HUB && r.u < T.end) { const k = clamp(round(r.x / GAP + T.mid), 0, T.n - 1); r.x = clamp(r.x - T.off(k), -1.6, 1.6); r.vx = 0; r.k = k } // 離開時進最近的水道
+  if (W.fling && r.k === 0 && !busy && !r.sea && r.u >= W.fling.u && r.u < W.fling.to) return fling(W, r)
   if (W.joke && !r.bot && from < W.joke && r.u >= W.joke) say(r, 'joke')
   const c = curlAt(T, r.k, r.u), edge = r.k === HUB && zone ? zone.at(r.u).h - .85 : 1.5
   for (const it of items) {
@@ -486,8 +593,9 @@ function event(W, r, e) {
 
 /** 選手在世界裡的位置與方向（畫面用） */
 export function spot(W, r) {
-  const S = stance(W, r), a = r.atk, g = a && W.riders.find(q => q.id === a.to); if (!g || g.sea) return S
-  const q = clamp((W.t - a.t) / (a.for + .35), 0, 1), G = stance(W, g), far = len(sub(G.p, S.p)); if (far > 11) return S
+  const S = stance(W, r), a = r.atk; if (!a) return S; S.p = add(S.p, S.f, .4 * sin(PI * clamp((W.t - a.t) / (a.for + .35), 0, 1))) // 揮空也有往前探的動作
+  const g = a.to && W.riders.find(q => q.id === a.to); if (!g || g.sea) return S
+  const q = clamp((W.t - a.hitAt) / .35, 0, 1), G = stance(W, g), far = len(sub(G.p, S.p)); if (far > 11) return S
   return { ...S, p: add(mix(S.p, G.p, sin(PI * q) * max(0, 1 - 1 / max(far, 1))), S.n, sin(PI * q) * (.25 + far * .13)) } // 出手時整個人撲過去，再彈回來
 }
 /** 完賽的人依名次在池子裡排開 */
@@ -496,10 +604,10 @@ function stance(W, r) {
   const { T, t } = W, F = frame(T, r.k, r.u), c = curlAt(T, r.k, r.u),
     at = (F, x, y = 0) => add(add(F.p, F.r, x), F.n, y + (r.k === HUB ? 0 : bed(T.look, x)))
   if (r.launch) {
-    const S = STARTS[r.start], L = r.launch, lie = r.start === 'lie'; if (L.at === null) return padAt(T, r.k, L.s)
-    const [part, q] = leapOf(W, r); if (part === 'rise') return padAt(T, r.k, L.s + (S.off - L.s) * smooth(q), lie ? .5 * sin(PI * q) : 0)
-    if (part === 'run') return padAt(T, r.k, S.off * (1 - q ** 1.2) + .12, .07 * abs(sin(q * PI * 4)))
-    const A = padAt(T, r.k, lie ? .12 : S.off), F = frame(T, r.k, S.to); return { p: add(mix(A.p, at(F, 0), q), [0, 1, 0], (1.5 + 1.1 * r.power) * 4 * q * (1 - q)), f: unit(mix(A.f, F.f, q)), n: unit(mix(A.n, F.n, q)), r: F.r, q }
+    const S = STARTS[r.start], L = r.launch, lie = r.start === 'lie'; if (L.at === null) return padAt(T, r.k, L.s, 0, r.x)
+    const [part, q] = leapOf(W, r); if (part === 'rise') return padAt(T, r.k, L.s + (S.off - L.s) * smooth(q), lie ? .5 * sin(PI * q) : 0, r.x)
+    if (part === 'run') return padAt(T, r.k, S.off * (1 - q ** 1.2) + .12, .07 * abs(sin(q * PI * 4)), r.x)
+    const A = padAt(T, r.k, lie ? .12 : S.off, 0, r.x), F = frame(T, r.k, S.to); return { p: add(mix(A.p, at(F, r.x), q), [0, 1, 0], (1.5 + 1.1 * r.power) * 4 * q * (1 - q)), f: unit(mix(A.f, F.f, q)), n: unit(mix(A.n, F.n, q)), r: F.r, q }
   }
   if (r.time) { const P = T.pool, q = min(1, r.after / DIVE), A = frame(T, HUB, T.end); return { p: add(mix(add(A.p, A.r, r.x), poolAt(T, r.slot), q * (1.3 - .3 * q)), [0, 1, 0], 2.2 * 4 * q * (1 - q)), f: unit(mix(A.f, P.fwd, q)), n: unit(mix(A.n, [0, 1, 0], q)), r: P.right, q } } // 衝出終點，飛進跳水池
   if (r.sea) {
@@ -509,6 +617,11 @@ function stance(W, r) {
   if (r.hop) {
     const h = r.hop, q = clamp((t - h.t) / h.for, 0, 1), A = frame(T, h.from, r.u), B = h.to < 0 ? { ...A, p: add(A.p, A.r, h.dir * 9) } : frame(T, h.to, r.u), a = at(A, h.x, h.y || 0), e = h.result === 'ok' ? .8 : 1.8, b = add(add(B.p, B.r, -h.dir * e), B.n, h.result === 'sea' ? -5 : bed(T.look, e))
     return { p: add(mix(a, b, q * (h.result === 'sea' ? .86 : 1)), [0, 1, 0], (1.5 + h.d * .16) * 4 * q * (1 - q)), f: unit(mix(A.f, B.f, q)), n: unit(mix(A.n, B.n, q)), r: unit(mix(A.r, B.r, q)), q }
+  }
+  if (r.carry?.for) {
+    const c = r.carry, q = clamp((t - c.t) / c.for, 0, 1), A = c.from, B = onWall(frame(T, HUB, c.u), c.x, 0, 0)
+    if (c.kind === 'fling') return { p: add(mix(A.p, B.p, q), [0, 1, 0], 4 * c.h * q * (1 - q)), f: unit(mix(A.f, B.f, q)), n: unit(mix(A.n, B.n, q)), r: unit(mix(A.r, B.r, q)), q }
+    return q < .5 ? { ...A, p: add(A.p, A.n, 1.3 * smooth(q * 4)), q, scale: 1 - .95 * smooth((q - .15) / .35) } : { ...B, p: add(B.p, B.n, 3.4 * (1 - smooth((q - .5) * 2))), q, scale: .05 + .95 * smooth((q - .5) / .3) } // 縮小被吸進去，從另一頭掉出來
   }
   if (r.carry) {
     if (r.carry.kind === 'leg') { const c = r.carry, S = legSpot(legOf(W, c.e), (r.u - c.e.a) / LEG, r.x, r.y); return c.off ? { ...S, p: add(S.p, c.off, 1 - smooth((t - c.t) / .45)) } : S }
@@ -521,22 +634,25 @@ function stance(W, r) {
 
 /** 電腦選手；skill 0–1，越低越常反應不過來。style 只給測試用：固定姿勢或打法 */
 export function brain(W, r, skill = .8, style = {}) {
-  const { T, items, t } = W, b = r.ai ??= { jump: 0, hop: 0, shake: 0, kick: 0, punch: 0, dir: 1, seed: (r.id.length * 7 + r.id.charCodeAt(r.id.length - 1)) % 17, next: 4, atk: 0 }
+  const { T, items, t } = W, b = r.ai ??= { jump: 0, hop: 0, shake: 0, attack: 0, dir: 1, seed: (r.id.length * 7 + r.id.charCodeAt(r.id.length - 1)) % 17, next: 4, atk: 0 }
   const out = { steer: 0, pose: style.pose || 'lie' }, luck = n => abs(sin(n * 12.9898 + b.seed * 4.1) * 43758.5453 % 1)
   if (r.stuck && t > (b.sh || 0)) { b.shake++; b.sh = t + .17 + (1 - skill) * .3 }
   const S = sectionAt(T, r.u), c = curlAt(T, r.k, r.u), zone = r.k === HUB && mergeAt(T, r.u), near = items.filter(i => i.k === r.k && i.u > r.u + .5 && i.u < r.u + 30 && i.gone <= t).sort((a, c) => a.u - c.u), bad = near.find(i => !i.supply), good = near.find(i => i.supply && (i.type !== 'bowl' || luck(i.id) > skill + .3)), gap = bad ? (bad.u - r.u) / max(r.v, 8) : 9, awake = bad && luck(bad.id) < .25 + .75 * skill, leap = lim => { if (gap < lim && !r.air && t > (b.j || 0)) { b.jump++; b.j = t + .6 } }
   // 體力夠又沒障礙就衝；騰空夠久就做特技；鎖定了就丟水球，被瞄準有時候躲得掉
   b.dash = b.dash ? r.stam > 4 : r.stam > 45 + 45 * luck(floor(t / 5)); out.dash = b.dash && !(awake && gap < 1.5) && !r.stuck
-  if (r.air && r.left > .7 && !r.trick && !r.foe && luck(floor(t * 1.5)) < skill * .7) b.kick++
-  if (r.lock && t > r.lock.t + .4 + 1.3 * luck(r.lock.t)) { const q = W.riders.find(q => q.id === r.lock.to); if ((q.bot || q.mercy < t) && luck(r.lock.end) < .3 + .5 * skill) b.punch++ }
+  if (r.air && r.left > .7 && !r.trick && !r.foe && luck(floor(t * 1.5)) < skill * .7) b.jump++
+  if (r.lock && t > r.lock.t + .4 + 1.3 * luck(r.lock.t)) { const q = W.riders.find(q => q.id === r.lock.to); if ((q.bot || q.mercy < t) && luck(r.lock.end) < .3 + .5 * skill && r.cool <= t) b.attack++ }
   if (W.shots.some(s => s.to === r.id && s.type === 'ball' && !s.done && s.t + s.for - t < .3 && luck(s.t) < skill * .4)) leap(9)
   // 有人在旁邊就出手；剛被打過的真人先放過
-  const g = W.riders.find(q => q.id === r.foe); if (g && t > b.atk && (g.bot || g.mercy < t)) { b.atk = t + 2.5 + luck(t) * 5; if (luck(t * 7) < .25 + skill * .5) b[luck(t * 3) < .5 ? 'kick' : 'punch']++ }
+  const g = W.riders.find(q => q.id === r.foe); if (g && t > b.atk && (g.bot || g.mercy < t)) { b.atk = t + 2.5 + luck(t) * 5; if (luck(t * 7) < .25 + skill * .5) b.attack++ }
   if (c > .11) { // 圓管：障礙在底下就轉上去，順便拿天花板的道具
     const way = good ? sign(good.x) : b.seed % 2 ? 1 : -1; out.pose = style.pose || 'sit'; if (good) out.steer = clamp(good.x * c / 3, -1, 1); if (bad && gap < 1.5 && luck(bad.id) < .55 + .45 * skill) out.steer = way * max(.62, abs(out.steer))
   } else if (zone) { // 合流區：找道具、找人打、閃障礙
     const prey = t > (b.ram || 0) && W.riders.filter(q => q !== r && q.k === HUB && !q.ko && q.safe <= t && (q.bot || q.mercy < t) && abs(q.u - r.u) < 9).sort((a, c) => a.bot - c.bot || abs(a.u - r.u) - abs(c.u - r.u))[0]; if (r.clash > t) b.ram = t + .5 + 1.3 * luck(floor(t)); let x = zone.to - r.u < 40 ? T.off(b.seed % T.n) : prey && skill > .35 ? prey.x : good ? good.x : r.x
-    if (awake) { const X = hazardX(bad, t + gap), far = (bad.r || HAZARD[bad.type].r) + 1.1; if (abs(X - r.x) < far) x = X + (r.x > X ? far : -far) * 1.2 } out.steer = clamp((x - r.x) / 1.6, -1, 1); out.pose = style.pose || 'sit'
+    if (awake) { const X = hazardX(bad, t + gap), far = (bad.r || HAZARD[bad.type].r) + 1.1; if (abs(X - r.x) < far) x = X + (r.x > X ? far : -far) * 1.2 }
+    const g = W.gags?.find(g => g.u > r.u - 1 && g.u < r.u + 45), wise = g && luck(g.id + 3) < .3 + .6 * skill; if (g) { // 機關：看得懂的電腦會挑好的那邊走，看不懂的直接撞上去
+      if (g.type === 'portal') { if (r.warps < 1 && luck(g.id * 5 + 1) < .35) x = g.x } else if (!wise) x = g.type === 'toilet' ? g.x : x; else if (g.type === 'tuna') x = g.way * 3; else if (g.type === 'belly') x = g.x; else if (toiletAt(g, t + (g.u - r.u) / max(r.v, 8))[0] !== 'calm') x = g.x > 0 ? -4.6 : 4.6 }
+    out.steer = clamp((x - r.x) / 1.6, -1, 1); out.pose = style.pose || 'sit'
   } else {
     if (good) out.steer = clamp(good.x * .86 / RIDE, -1, 1)
     const mate = W.riders.find(q => q !== r && q.k === r.k && abs(q.u - r.u) < 2.4 && !q.ko && !q.sea && q.mercy < t && q.safe <= t); if (mate && t > (b.ram || 0)) { out.steer = sign(mate.x - r.x) || 1; if (r.clash > t) b.ram = t + .7 + 1.5 * luck(floor(t)) } // 並排時用肩膀撞過去
@@ -558,11 +674,11 @@ export function brain(W, r, skill = .8, style = {}) {
       if (r.pose === out.pose && a && (a.result === 'ok' || luck(t * 3) > .5 + skill)) { b.hop++; b.dir = dir; b.h = t + 1.2 } else b.next = max(b.next, t)
     }
   }
-  return Object.assign(out, { jump: b.jump, hop: b.hop, shake: b.shake, kick: b.kick, punch: b.punch, dir: b.dir })
+  return Object.assign(out, { jump: b.jump, hop: b.hop, shake: b.shake, attack: b.attack, dir: b.dir })
 }
 
 /** 賽後搞笑獎：每個獎給數字最高的人，沒人做過就不頒 */
-export const AWARDS = [['海灘流氓', 'kos', '打趴最多人'], ['人肉沙包', 'knocked', '被打趴最多次'], ['水豚的兄弟', 'capy', '抱過最多水豚'], ['海鷗的老朋友', 'falls', '被海鷗叼最多次'], ['人體壓路機', 'squash', '壓扁最多人'], ['行走的搖籃', 'stuck', '最常被抱住'], ['水上美食家', 'food', '吃最多東西'], ['最好騙的人', 'fooled', '被騙最多次'], ['空氣拳冠軍', 'miss', '揮空最多次'], ['跳跳蛙', 'hops', '換水道最多次'], ['水球狙擊手', 'snipes', '水球丟中最多次'], ['空中體操選手', 'tricks', '完成最多特技'], ['起跳藝術家', 'kicks', '完美起跳最多次'], ['人體魚雷', 'top', '衝最快'], ['障礙物鑑定師', 'hits', '撞最多障礙']]
+export const AWARDS = [['海灘流氓', 'kos', '打趴最多人'], ['人肉沙包', 'knocked', '被打趴最多次'], ['水豚的兄弟', 'capy', '抱過最多水豚'], ['海鷗的老朋友', 'falls', '被海鷗叼最多次'], ['人體壓路機', 'squash', '壓扁最多人'], ['行走的搖籃', 'stuck', '最常被抱住'], ['水上美食家', 'food', '吃最多東西'], ['最好騙的人', 'fooled', '被騙最多次'], ['空氣拳冠軍', 'miss', '揮空最多次'], ['跳跳蛙', 'hops', '換水道最多次'], ['水球狙擊手', 'snipes', '水球丟中最多次'], ['空中體操選手', 'tricks', '完成最多特技'], ['起跳藝術家', 'kicks', '完美起跳最多次'], ['人體魚雷', 'top', '衝最快'], ['障礙物鑑定師', 'hits', '撞最多障礙'], ['馬桶常客', 'flushed', '被沖走最多次'], ['迷路的人', 'warps', '鑽最多傳送門']]
 export function awards(totals) {
   const out = [], taken = {}
   for (const [name, key, why] of AWARDS) {

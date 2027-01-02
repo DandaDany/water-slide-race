@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#063b52">
-<meta name="description" content="手機就能玩的滑水道競速：傾斜閃躲、翻手機換水道和起跳，三關定勝負。">
+<meta name="description" content="手機就能玩的滑水道競速：寬水道大亂鬥，傾斜移動、按鍵攻擊，還有馬桶和傳送門。">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>滑水道競速</title>
 <link rel="icon" href="avatars.jpg"><link rel="stylesheet" href="pad.css">
@@ -15,7 +15,10 @@ canvas{position:fixed;inset:0;display:block;width:100vw;height:100vh;height:100d
 /* 選角 */
 #lobby{position:fixed;inset:0;z-index:5;background:linear-gradient(#063b52f2 30%,#063b52c0);height:auto}
 #lobby .go{flex:none}
-/* 比賽中只有提示，沒有按鍵 */
+/* 攻擊鍵：右下角，右手拇指的位置；不蓋到畫面中間的人和前方的路 */
+#attack{position:absolute;z-index:2;right:max(18px,calc(env(safe-area-inset-right) + 10px));bottom:max(26px,calc(env(safe-area-inset-bottom) + 14px));width:clamp(88px,25vmin,124px);height:clamp(88px,25vmin,124px);border-radius:50%}#attack .ico{width:58%}#attack b{font-size:15px}
+#race:not(.live) #attack{display:none}#race #cue{bottom:max(150px,calc(env(safe-area-inset-bottom) + 140px))}
+/* 比賽中除了攻擊鍵，其他都只是提示 */
 #race{position:fixed;inset:0;z-index:4;background:none;height:auto}
 #top,#stambar,#msg{display:none}
 #pad{position:absolute;inset:0;height:auto;background:none;border-radius:0;z-index:0}
@@ -41,7 +44,7 @@ canvas{position:fixed;inset:0;display:block;width:100vw;height:100vh;height:100d
 .panel h1{font-size:23px}.rows{list-style:none;margin:0;padding:0}.rows li{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid #ffffff25}.rows .face{width:32px;margin:0;border-radius:50%;flex:none}.rows b{flex:1}.rows em{font-style:normal;color:#ffd23f;font-weight:800}
 .lanes{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;text-align:center;font-size:12px}.lanes div{border-radius:9px;padding:5px 1px;color:#06283a;font-weight:700}.lanes small{display:block;font-weight:600;font-size:11px}.keys{font-size:12px;opacity:.85;margin-top:8px}
 @media (orientation:landscape){
-  #race.on{display:flex}
+  #race.on{display:flex}#race #cue{bottom:max(8%,env(safe-area-inset-bottom))}
   #race #alert{left:24vw;right:24vw;top:52px}.panel{left:auto;width:min(480px,60vw);max-height:92dvh}#intro{bottom:40%}
 }
 @media (max-height:420px){.view .kmh{font-size:58px}.view .stam{top:calc(max(12px,env(safe-area-inset-top)) + 78px)}.view .toast{top:32%}}
@@ -61,18 +64,25 @@ canvas{position:fixed;inset:0;display:block;width:100vw;height:100vh;height:100d
 <div id="cine" hidden><span></span><b></b></div>
 <div id="intro" hidden><span id="introTop"></span><b id="introName"></b></div>
 <main id="lobby">
+  <div id="stage"><div id="figure" role="img"></div><button id="prevLook" aria-label="上一個角色">‹</button><button id="nextLook" aria-label="下一個角色">›</button><div id="who" aria-live="polite"><small>1P</small><b></b></div></div>
+  <div id="side">
   <h1 id="title">選角色</h1><p id="wait" role="status" hidden></p>
   <div id="looks"></div>
   <button class="go" id="ready" aria-pressed="false">開始玩</button>
+  <details id="more"><summary>操作、道具和設定</summary>
   <div class="row"><button id="flip" aria-pressed="false">左右相反</button><button id="force"></button><button id="test">試震動</button></div><p id="mute" hidden>iPhone 不讓網頁震動，改用喇叭重低音，音量請開大。</p>
   <h2>道具：看光柱的顏色，靠過去拿</h2><div id="goods"></div><p>武器五級：拿到武器或打中人升一級，特技算半級，摔倒降一級。黑色光柱是保齡球，不要拿；紅白泳圈圍著的都是障礙。</p>
   <h2>操作</h2><p id="how"></p>
   <p>手機問動作感測時按「允許」。翻了沒反應就把力道調輕，常誤觸就調重。</p>
-  <p class="keys">電腦：空白鍵開始、集氣和跳，↑ 站 ↓ 躺，← → 閃躲，↓ 衝刺，A／D 換水道，S 攻擊。</p>
+  <p>分流：靠左會飛出場再落回主水道，靠右會滑進隨機傳送門（終點前、起點、往前、往後）。</p>
+  <p class="keys">電腦：← → 選角色，空白鍵開始、集氣和跳，↑ 站 ↓ 躺；比賽中 ← → 移動，J 或 S 攻擊，↓ 衝刺，A／D 往旁邊閃（分流時換水道）。</p>
+  <p class="keys"><a href="?classic">改玩舊版三關</a>　<a href="?">亂鬥水道</a></p>
+  </details></div>
 </main>
 <main id="race">
   <div id="pad"></div>
   <div id="top"><span id="place"></span><span id="lane"></span><span id="speed"></span></div><div id="stambar"><i id="stam"></i></div><p id="msg"></p>
+  <button id="attack" type="button" tabindex="-1" aria-label="攻擊"><i class="ico fist"></i><b>攻擊</b></button>
   <div id="cue" role="status" hidden><span id="cueText"></span></div>
   <div id="teach" hidden><div class="tilt"><i></i><b></b><span>閃躲</span></div><div class="side"><i></i><b></b><span>換水道</span></div><div class="up"><i></i><b></b><span>跳</span></div></div>
   <div id="grip" hidden><div class="stand"><i></i><b></b></div><div class="wag"><i></i><b></b></div><div class="lie"><i></i><b></b></div></div>

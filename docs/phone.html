@@ -5,6 +5,7 @@
 <meta name="theme-color" content="#063b52">
 <title>滑水道手把</title>
 <link rel="stylesheet" href="pad.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 
 <main id="join" class="on">
   <h1>滑水道競速</h1>
@@ -15,21 +16,26 @@
 </main>
 
 <main id="lobby">
+  <div id="stage"><div id="figure" role="img"></div><button id="prevLook" aria-label="上一個角色">‹</button><button id="nextLook" aria-label="下一個角色">›</button><div id="who" aria-live="polite"><small>1P</small><b></b></div></div>
+  <div id="side">
   <h1 id="title">選角色</h1>
   <p id="wait" role="status"></p>
   <div id="looks"></div>
   <button class="go" id="ready" aria-pressed="false">準備好了</button>
+  <details id="more"><summary>操作、道具和設定</summary>
   <div class="row"><button id="flip" aria-pressed="false">左右相反</button><button id="force"></button><button id="test">試震動</button></div><p id="mute" hidden>iPhone 不讓網頁震動，改用喇叭重低音，音量請開大。</p>
   <h2>道具：看光柱的顏色，靠過去拿</h2><div id="goods"></div><p>武器五級：拿到武器或打中人升一級，特技算半級，摔倒降一級。黑色光柱是保齡球，不要拿；紅白泳圈圍著的都是障礙。</p>
   <h2>操作</h2>
   <p id="how"></p>
+  </details></div>
 </main>
 
 <main id="race">
   <div id="top"><span id="place"></span><span id="lane"></span><span id="speed"></span></div>
   <div class="bar" id="stambar"><i id="stam"></i></div>
   <p id="msg" role="status"></p>
-  <div id="pad">眼睛看大螢幕，手機用翻的</div>
+  <div id="pad">眼睛看大螢幕<br>傾斜手機，或在這裡拖曳</div>
+  <button id="attack" type="button" tabindex="-1" aria-label="攻擊"><i class="ico fist"></i><b>攻擊</b></button>
   <div id="cue" role="status" hidden><span id="cueText"></span></div>
   <div id="teach" hidden><div class="tilt"><i></i><b></b><span>閃躲</span></div><div class="side"><i></i><b></b><span>換水道</span></div><div class="up"><i></i><b></b><span>跳</span></div></div>
   <div id="grip" hidden><div class="stand"><i></i><b></b></div><div class="wag"><i></i><b></b></div><div class="lie"><i></i><b></b></div></div>
