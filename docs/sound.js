@@ -1,7 +1,8 @@
 // 音效全部即時合成，不用音檔。瀏覽器要先有一次點擊或按鍵才准出聲
 let A, out, noise, rush, rushF
 export function wake() {
-  if (A) return A.resume(); A = new AudioContext(); out = A.createGain(); out.gain.value = .5; out.connect(A.destination)
+  if (A) return A.resume(); if (navigator.audioSession) navigator.audioSession.type = 'playback'; A = new AudioContext(); // 手機開靜音也聽得到
+  out = A.createGain(); out.gain.value = .5; out.connect(A.destination)
   noise = A.createBuffer(1, A.sampleRate * 2, A.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
   const s = A.createBufferSource(); s.buffer = noise; s.loop = true; rushF = A.createBiquadFilter(); rushF.type = 'bandpass'; rushF.Q.value = .5; rush = A.createGain(); rush.gain.value = 0; s.connect(rushF).connect(rush).connect(out); s.start()
 }
@@ -10,7 +11,7 @@ function tone(f0, f1, len, v = .2, type = 'sine', wait = 0) { const t = A.curren
 function hiss(f, len, v = .3, q = .8, wait = 0) { const t = A.currentTime + wait, s = A.createBufferSource(), b = A.createBiquadFilter(), g = A.createGain(); s.buffer = noise; b.type = 'bandpass'; b.Q.value = q; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(f * .4, t + len); env(g, v, t, len); s.connect(b).connect(g).connect(out); s.start(t, Math.random()); s.stop(t + len) }
 const tune = (n, gap, v = .13, type = 'triangle') => n.forEach((f, i) => tone(f, f, gap * 1.8, v, type, i * gap))
 const PLAY = {
-  hit: () => { tone(170, 60, .22, .4, 'square'); hiss(900, .2, .35) }, bump: () => { tone(260, 120, .16, .3); tone(520, 180, .1, .12, 'square') }, food: () => tune([660, 880, 1175], .06), boost: () => { tone(180, 900, .5, .16, 'sawtooth'); hiss(2400, .6, .3) }, perfect: () => { tune([784, 988, 1319, 1568], .055, .16); hiss(3200, .5, .22) },
+  hit: () => { tone(170, 60, .22, .4, 'square'); hiss(900, .2, .35) }, bump: k => { tone(190, 52, .24, .35 + .4 * k); tone(430, 130, .09, .2, 'square'); hiss(1200, .22 + .2 * k, .4 + .4 * k, .5) }, rush: () => { hiss(900, .7, .6, .5); hiss(3400, .45, .35); tone(150, 620, .45, .2, 'sawtooth') }, whoosh: k => hiss(700 + 900 * k, .2, .25 + .5 * k, .7), food: () => tune([660, 880, 1175], .06), boost: () => { tone(180, 900, .5, .16, 'sawtooth'); hiss(2400, .6, .3) }, perfect: () => { tune([784, 988, 1319, 1568], .055, .16); hiss(3200, .5, .22) },
   land: () => hiss(1300, .35, .45), splash: () => { hiss(700, .7, .75, .4); hiss(2600, .45, .4) }, edge: () => { tone(300, 200, .2, .2, 'square'); hiss(1000, .25, .3) }, sea: () => { tone(900, 140, .9, .2); hiss(700, .9, .5, .5, .5) }, stuck: () => tune([392, 330, 294], .09, .15, 'square'), free: () => tune([523, 784], .07), block: () => { tone(1200, 700, .25, .2, 'square') },
   octopus: () => { tone(80, 190, .9, .4, 'sawtooth'); hiss(400, .9, .4) }, aliens: () => { for (let i = 0; i < 6; i++) tone(500 + i * 60, 1100 + i * 60, .16, .12, 'sine', i * .13) }, wave: () => hiss(500, 1.6, .7, .4), jet: () => { tone(90, 420, .8, .25, 'sawtooth'); hiss(1800, .9, .35) }, boom: () => { tone(120, 34, .7, .6); hiss(500, .8, .7, .4) },
   kick: () => { tone(150, 48, .28, .6); hiss(1500, .12, .5); hiss(500, .3, .5, .6, .05) }, punch: () => { tone(210, 60, .2, .6, 'square'); hiss(2200, .1, .6) }, ko: () => { tone(130, 40, .5, .6); hiss(900, .4, .5); tune([1568, 1319, 1568, 1319], .14, .07) }, launch: () => { tone(120, 34, .5, .6); tone(300, 1500, 1.1, .2, 'sine', .1); hiss(700, 1, .6, .4) }, rage: () => { tone(160, 900, .5, .25, 'sawtooth'); hiss(2600, .7, .35) }, miss: () => { hiss(1800, .25, .3); tone(420, 120, .4, .15, 'sine', .15) },
@@ -20,6 +21,8 @@ const PLAY = {
   toss: () => { hiss(1600, .3, .45); tone(260, 720, .22, .2) }, lock: () => tune([1175, 1175], .09, .12, 'square'), arm: () => { tune([523, 784, 1047], .06, .18, 'square'); hiss(4200, .15, .25) }, dash: () => { hiss(1400, .6, .5); tone(140, 460, .4, .22, 'sawtooth') }, spin: () => { tone(300, 900, .4, .18); hiss(2000, .3, .25) }, trick: () => { tune([659, 784, 988, 1319], .06, .18); hiss(3000, .4, .25) }, dodge: () => { tone(500, 1200, .2, .2); hiss(2400, .25, .3) },
   aimed: () => tune([988, 740, 988], .08, .13, 'square'), item: () => tune([587, 740, 880], .07), count: () => tone(523, 523, .18, .3, 'triangle'), go: () => { tone(1047, 1047, .5, .3, 'triangle'); hiss(2000, .5, .3) }, win: () => tune([523, 659, 784, 1047, 784, 1047], .11, .17), no: () => tone(200, 150, .2, .2, 'square'),
 }
+/** iPhone 沒有網頁震動：改用喇叭放很低的重音，手握著感覺得到。p 和 navigator.vibrate 的寫法一樣：震、停、震… */
+export const thump = p => { if (A?.state !== 'running') return; let t = A.currentTime; p.forEach((ms, i) => { if (!(i % 2)) { const o = A.createOscillator(), g = A.createGain(), d = Math.max(.05, ms / 1000); o.type = 'square'; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(95, t + d); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(.85, t + .006); g.gain.setValueAtTime(.85, t + d * .7); g.gain.exponentialRampToValueAtTime(.0001, t + d + .03); o.connect(g).connect(A.destination); o.start(t); o.stop(t + d + .05) } t += ms / 1000 }) }
 export const play = (n, k = 0) => A?.state === 'running' && PLAY[n]?.(k)
 /** 水聲跟著速度變大變尖 */
 export const flow = v => { if (A?.state !== 'running') return; rush.gain.setTargetAtTime(Math.min(.34, v * .0062), A.currentTime, .12); rushF.frequency.setTargetAtTime(380 + v * 32, A.currentTime, .12) }

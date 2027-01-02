@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { frame, clamp, smooth, rng } from './tracks.js'
 import { PHOTO, ROCK, floraMaps } from './photo.js'
-import { airy, glassy, MIRROR } from './world.js'
+import { airy, glassy, MIRROR, SWIFT } from './world.js'
 const { sin, cos, abs, min, max, floor, PI, hypot, sqrt, sign } = Math, TAU = PI * 2, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 const glsl = c => `vec3(${new THREE.Color(c).toArray().map(v => v.toFixed(4))})`
 
@@ -33,7 +33,7 @@ void main(){
 let baked
 export function waterMaps(renderer, again) {
   if (baked && !again) return baked.map(t => t.texture)
-  const N = 1024, o = { depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping }, out = () => new THREE.WebGLRenderTarget(N, N, { ...o, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8 }), raw = new THREE.WebGLRenderTarget(N, N, { ...o, type: THREE.HalfFloatType }), [a, b] = baked ||= [out(), out()]
+  const N = 1024, o = { depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping }, out = () => new THREE.WebGLRenderTarget(N, N, { ...o, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: SWIFT ? 4 : 8 }), raw = new THREE.WebGLRenderTarget(N, N, { ...o, type: THREE.HalfFloatType }), [a, b] = baked ||= [out(), out()]
   const m = new THREE.ShaderMaterial({ depthTest: false, uniforms: { pass: { value: 0 }, src: { value: null } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: BAKE }), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m), cam = new THREE.Camera(), was = renderer.getRenderTarget(); q.frustumCulled = false
   for (const [i, t] of [raw, a, b].entries()) { m.uniforms.pass.value = i; m.uniforms.src.value = i ? raw.texture : null; renderer.setRenderTarget(t); renderer.render(q, cam) }
   renderer.setRenderTarget(was); raw.dispose(); m.dispose(); q.geometry.dispose(); return [a.texture, b.texture]
@@ -136,14 +136,14 @@ export function makeLand(T, look) {
 
 // ───────── 樹葉：實拍葉子拼成的貼圖，有葉脈的凹凸，逆光時會透光 ─────────
 export function leafMat(U, look, reach) {
-  const { map, nor } = floraMaps(), m = new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, alphaTest: .5, roughness: reach < 100 ? .85 : .6, envMapIntensity: reach < 100 ? .75 : 1, vertexColors: true })
+  const { map, nor } = floraMaps(), m = new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, alphaTest: .5, roughness: reach < 100 ? .85 : .6, envMapIntensity: reach < 100 ? .75 : 1, vertexColors: true, alphaToCoverage: SWIFT })
   m.onBeforeCompile = s => {
     airy(s); Object.assign(s.uniforms, { t: U.t, sunV: U.sunDir, nor: { value: nor }, ssF: U.ssF })
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float t;varying vec3 vG;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvG=normalize(mat3(instanceMatrix)*normal);vec4 w4=modelMatrix*instanceMatrix*vec4(position,1.);float gust=sin(t*1.3+w4.x*.07+w4.z*.05)*.6+sin(t*3.1+w4.x*.4+w4.y*.5)*.4;transformed.xz+=gust*.018*position.y*vec2(1.,.6);
       vec3 ip=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;transformed*=smoothstep(${reach.toFixed(1)},${(reach * .82).toFixed(1)},distance(ip,cameraPosition));`)
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 sunV;uniform sampler2D nor;uniform float ssF;varying vec3 vG;').replace('#include <normal_pars_fragment>', '#include <normal_pars_fragment>\n' + PHOTO)
       // 邊緣用細點打散，靠時間抗鋸齒疊成柔邊；越遠葉子越實，樹才不會變稀疏
-      .replace('#include <alphatest_fragment>', 'vec2 tx=fwidth(vMapUv)*2048.;diffuseColor.a*=1.+max(0.,log2(max(tx.x,tx.y)))*.18;if(diffuseColor.a<mix(.3,.7,fract(52.9829189*fract(dot(gl_FragCoord.xy+5.588238*mod(ssF,8.),vec2(.06711056,.00583715))))))discard;')
+      .replace('#include <alphatest_fragment>', 'vec2 tx=fwidth(vMapUv)*2048.;diffuseColor.a*=1.+max(0.,log2(max(tx.x,tx.y)))*.18;' + (SWIFT ? 'diffuseColor.a=clamp((diffuseColor.a-.5)/max(fwidth(diffuseColor.a),1e-4)+.5,0.,1.);if(diffuseColor.a<.02)discard;' : 'if(diffuseColor.a<mix(.3,.7,fract(52.9829189*fract(dot(gl_FragCoord.xy+5.588238*mod(ssF,8.),vec2(.06711056,.00583715))))))discard;'))
       .replace('#include <normal_fragment_maps>', `vec2 nv=vec2(vMapUv.x*.5,vMapUv.y),nm=vec2(texture2D(nor,nv).r,1.-texture2D(nor,nv+vec2(.5,0.)).r)*2.-1.;normal=bend(normalize((viewMatrix*vec4(normalize(vG),0.)).xyz),vMapUv,nm*.9);diffuseColor.rgb*=${look === 'sunset' ? 'vec3(2.1,1.9,1.5)' : reach < 100 ? 'vec3(1.5,2.7,1.2)' : 'vec3(1.9,2.3,1.4)'};${look === 'snow' ? 'float sn=smoothstep(.45,.9,vG.y+diffuseColor.g*3.2-.3+(gl_FrontFacing?.12:-.3));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.9,.97),sn);' : ''}`)
       .replace('#include <opaque_fragment>', `float th=pow(max(0.,dot(normalize(vViewPosition),-normalize((viewMatrix*vec4(sunV,0.)).xyz))),2.5);outgoingLight+=diffuseColor.rgb*vec3(1.1,1.25,.45)*airSun*(th*.34+.05)*${look === 'snow' ? '.4' : '1.'};\n#include <opaque_fragment>`)
   }

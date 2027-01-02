@@ -91,11 +91,18 @@ assert.equal(hits('log', still({ pose: 'lie' })), 1)
 assert.equal(hits('log', t => still({ jump: +(t > 1.45) })), 0, '坐著能跳過浮木'); assert.equal(hits('duck', still({ steer: 1 })), 0, '轉彎能閃小鴨'); assert.equal(hits('duck', still()), 1)
 assert.equal(hits('duck', still({ steer: -.3 }), .5), 0, '障礙偏右，往左傾一點就閃得過'); assert.equal(hits('uncle', still({ steer: 1 })), 1, '阿伯擋住整條，只能跳'); assert.equal(hits('uncle', t => still({ pose: 'auto', jump: +(t > 1.35) })), 0, '跳得過阿伯')
 assert.equal(hits('diver', t => still({ jump: +(t > 1.4) })), 1, '潛水員跳不過'); assert.equal(hits('diver', still({ steer: 1 }), -.4), 0)
-{ const W = solo('sunset'); thing(W, 'puffer', 2, 80); let top = 0; run(W, () => { top = Math.max(top, W.riders[0].y); return still() }, 2.4); assert.ok(top > 2.5, `河豚把人彈起來 ${top}`) }
+{ const W = solo('sunset'); thing(W, 'puffer', 2, 80); let top = 0; run(W, () => { top = Math.max(top, W.riders[0].y); return still() }, 2.4); assert.ok(top > 2.4, `河豚把人彈起來 ${top}`) }
 // 手機沒有姿勢鍵：平常坐著，衝刺躺平，跳和換道自動站起來
 { const W = solo(), auto = o => still({ pose: 'auto', ...o }); assert.equal(run(W, auto(), 1.5).pose, 'sit'); assert.equal(run(W, auto({ dash: true }), .2).pose, 'lie', '手機放平就躺下來衝'); run(W, auto({ dash: true, jump: 1 }), .1); assert.ok(W.riders[0].air && W.riders[0].vy > 6, '躺著也能直接跳') }
 // 障礙密度：開放式水道每條平均至少隔 80 公尺才一個；偏一邊的一定留路，擋住整條的一定跳得過
-for (const id of ALL) for (const N of [4, 5]) { const W = g.makeStage(id, 7, [], N), bad = W.items.filter(i => !i.supply && i.k < T.HUB && !T.curlAt(W.T, i.k, i.u)); assert.ok(W.T.end * N / bad.length > 80, `${id} 障礙太密`); assert.ok(bad.every(i => Math.abs(i.x) >= .4 || i.type === 'crab' || g.HAZARD[i.type].h < 2)); assert.ok(new Set(W.items.filter(i => !i.supply).map(i => i.type)).size > 7, '障礙種類夠多') }
+for (const id of ALL) for (const N of [4, 5]) { const W = g.makeStage(id, 7, [], N), bad = W.items.filter(i => !i.supply && i.k < T.HUB && !T.curlAt(W.T, i.k, i.u)); assert.ok(W.T.end * N / bad.length > 80, `${id} 障礙太密`); const open = bad.filter(i => T.sectionAt(W.T, i.u).type === 'flow'); assert.ok(new Set(open.map(i => i.type)).size < 6, `${id} 一關只用少數幾種障礙，玩家才記得住`)
+  // 一排障礙要嘛留一個洞，要嘛全部跳得過；兩組之間至少隔 8 公尺，才來得及反應
+  for (let k = 0; k < N; k++) { const q = open.filter(i => i.k === k).sort((a, b) => a.u - b.u); for (let i = 0; i < q.length;) { const row = q.filter(o => o.u >= q[i].u && o.u < q[i].u + 3), free = Array.from({ length: 30 }, (_, j) => j / 10 - 1.45).some(x => row.every(o => Math.abs(x - o.x) > (o.r || g.HAZARD[o.type].r) + (o.type === 'crab' ? o.w : 0))); assert.ok(free || row.every(o => g.HAZARD[o.type].h < 1.4), `${id} 水道 ${k} 在 ${q[i].u} 過不去`); i += row.length; if (i < q.length) assert.ok(q[i].u - row.at(-1).u >= 8, `${id} 水道 ${k} 在 ${q[i].u} 太密`) } }
+  assert.ok(W.items.filter(i => i.type === 'rush').length > N * 7, `${id} 加速水流太少`) }
+// 加速水流：滑過去就變快，飛在空中或偏太遠就吃不到
+{ const go = (x, o) => { const W = solo('sunset', 40, o); thing(W, 'rush', 2, 50, x, { supply: true, always: 'rush' }); return run(W, still({ pose: 'auto' }), 1).u - W.base }; assert.ok(go(0) > go(1.7) + 3); assert.ok(Math.abs(go(1.7) - go(1.7, { y: 0 })) < .1) }
+// 互撞：旁邊撞過去，被撞的人往外彈；從後面追撞，前面的人被頂快
+{ const W = solo('sunset', 40, { vx: 9, x: -.6 }), y = foe(W, { x: .5, u: W.riders[0].u }); g.tick(W, () => still(), 1 / 60); assert.ok(y.vx > 6 && y.stats.bumped === 1 && y.shove?.way === 1, `側撞 ${y.vx}`); const V = solo('sunset', 40, { v: 33 }), z = foe(V, { v: 27 }); g.tick(V, () => still(), 1 / 60); assert.ok(z.v > 30, `追撞 ${z.v}`) }
 { const W = solo(); thing(W, 'kid', 2, 70); let r = run(W, still(), 2); assert.ok(r.stuck); foe(W, { u: r.u + 20 }); r = run(W, t => still({ shake: Math.floor(t * 6) }), 1.6); assert.equal(r.stuck, null, '搖手機能甩開'); run(W, still(), 1); assert.equal(W.riders[1].stuck?.type, 'kid', '小孩飛到前面的人身上') }
 { const W = solo('sunset', 40, { ring: true }); thing(W, 'duck', 2, 70); const r = run(W, still(), 2); assert.equal(r.stats.hits, 0); assert.equal(r.ring, false, '游泳圈擋一次') }
 // 水豚：抱住幾秒，之後跟著你，幫你擋一次

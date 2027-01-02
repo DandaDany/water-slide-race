@@ -88,9 +88,9 @@ export const WORLDS = {
 }
 // ───────── 合流區：open 是大水池，pipe 是大家擠在同一根大圓管，last 直接衝過終點 ─────────
 const MERGES = {
-  open: s => [[22], [40, -9, 26 * s], [40, 9, -26 * s], [18]],
+  open: s => [[22], [40, -12, 26 * s], [40, 12, -26 * s], [36, -14, -24 * s], [36, 14, 24 * s], [18]],
   pipe: s => [[24], [46, 0, 56 * s], [46, 0, -56 * s], [22]],
-  last: s => [[20], [34, -8, 20 * s], [34, 8, -20 * s], [12]],
+  last: s => [[20], [34, -12, 20 * s], [34, 12, -20 * s], [30, -14], [22, 14], [12]],
 }
 
 /** 驚喜關：隨機世界外觀，特技、順序、高低差全部重抽，保證每條水道都不同 */
@@ -157,7 +157,7 @@ export function build(id, seed = 1, N = 4) {
     stunts.forEach((m, k) => { if (STUNTS[m].outer) { const c = (Q.from + Q.to) / 2, h = min(66, (Q.to - Q.from) * .32); tubes[k].push([Math.round(c - h), Math.round(c + h)]) } }) // 外側繞遠路的螺旋和漏斗也包起來
     // 合流區：水道往中間靠，併成一條
     const type = ['open', 'pipe', 'last'][i], sp = turtle(MERGES[type](side)), L = sp.length - 1, e = sp[L]; side = -side
-    const wide = N * GAP / 2, thin = type === 'pipe' ? wide : wide * .4, fold = type === 'pipe' ? PI / wide : .012, s = j => smooth(j / L / .24) * (type === 'last' ? 1 : smooth((L - j) / L / .24))
+    const wide = N * GAP / 2, thin = type === 'pipe' ? wide : wide * .32, fold = type === 'pipe' ? PI / wide : .012, s = j => smooth(j / L / .24) * (type === 'last' ? 1 : smooth((L - j) / L / .24))
     const Z = push('merge', type, raw.map((_, k) => sp.map(({ p, u: up }, j) => { const f = unit(sub(sp[min(L, j + 1)].p, sp[max(0, j - 1)].p)); return { p: add(p, unit(cross(f, UP)), off(k) * (1 + (thin / wide - 1) * s(j))), u: up } })), e.p, head(sub(e.p, sp[L - 1].p)))
     merges.push(Object.assign(Z, { kind: type, wide, thin, fold, at: u => { const q = s((u - Z.from) / (Z.to - Z.from) * L); return { h: wide + (thin - wide) * q, c: fold * q } } }))
   })

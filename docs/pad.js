@@ -2,30 +2,36 @@
 import { COLORS, EVENTS, SHOUT, SUPPLY } from './game.js'
 import { makeTilt } from './tilt.js'
 import { CAST } from './cast.js'
+import { wake, thump } from './sound.js'
 const SOLO = document.body.dataset.mode === 'solo', $ = id => document.getElementById(id), { min, max, abs, sign, PI } = Math
 const store = (k, v) => { try { return v === undefined ? sessionStorage.getItem(k) : sessionStorage.setItem(k, v) } catch { return null } }
 const id = store('id') || Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('')
 store('id', id)
 const input = { id, name: '', look: store('look') || CAST[Math.random() * CAST.length | 0].id, steer: 0, jump: 0, hop: 0, dir: 1, shake: 0, kick: 0, punch: 0, pose: 'auto', dash: false, start: 'stand', ready: false }
-let near = null, motion = false, load = 0, roll = 0, zero = 0, flip = 1, events = -1, phase = '', me = null, alerted = '', kicked = 0, lastShake = 0, tick = 0, force = store('force') || '中', dashed = 0, dashing = false
+let near = null, motion = false, load = 0, roll = 0, zero = 0, flip = 1, events = -1, phase = '', me = null, alerted = '', kicked = 0, lastShake = 0, tick = 0, force = store('force') || '中'
 if (!SOLO) $('name').value = store('name') || ''
 
-// ───────── 震動：Android 直接震；iPhone 沒有網頁震動，用系統開關的輕震、閃光和聲音代替 ─────────
-const BUZZ = { hit: [120, 40, 180], bump: [70], sea: [60, 50, 60, 50, 400], launch: [500, 60, 60, 40, 60, 40, 300], ko: [400, 80, 120], rage: [30, 30, 60, 30, 120], kick: [160], punch: [110, 30, 60], miss: [30, 60, 30], flat: [260], squash: [90, 40, 90], pump: [22], splash: [60, 40, 300], big: [60, 40, 90, 40, 140, 40, 220], capy: [700], pal: [40, 60, 40], grab: [60, 60, 60, 60, 60, 60, 60], boing: [30, 20, 60, 20, 120], uncle: [200, 60, 200], heavy: [350], five: [150, 40, 60], swap: [40, 40, 40, 40, 40], foe: [30], joke: [60, 60, 60], edge: [90, 60, 90], land: [40], perfect: [30, 30, 30, 30, 140], boost: [25, 25, 40, 25, 60, 25, 90], food: [25], flip: [90], tuna: [140, 30, 60], oar: [60, 20, 120], ball: [50, 30, 90], toss: [45], lock: [25, 40, 25], arm: [30, 30, 30, 30, 90], dash: [20, 20, 40], spin: [25], trick: [30, 30, 30, 30, 140], dodge: [40, 40, 40], item: [30, 40, 30], free: [40, 40, 40], stuck: [60, 60, 60, 60, 60, 60, 60], block: [40, 30, 120], aimed: [180, 60, 180], warn: [200, 80, 200, 80, 200], no: [20, 40, 20], win: [80, 60, 80, 60, 80, 60, 400],
+// ───────── 震動：Android 直接震；iPhone 沒有網頁震動，用系統開關的輕震（iOS 26.5 起也被擋掉）、喇叭重低音和閃光代替 ─────────
+const BUZZ = { hit: [120, 40, 180], bump: [130, 30, 70], rush: [20, 20, 30, 20, 45, 20, 70, 20, 110], sea: [60, 50, 60, 50, 400], launch: [500, 60, 60, 40, 60, 40, 300], ko: [400, 80, 120], rage: [30, 30, 60, 30, 120], kick: [160], punch: [110, 30, 60], miss: [30, 60, 30], road: [14], flat: [260], squash: [90, 40, 90], pump: [22], splash: [60, 40, 300], big: [60, 40, 90, 40, 140, 40, 220], capy: [700], pal: [40, 60, 40], grab: [60, 60, 60, 60, 60, 60, 60], boing: [30, 20, 60, 20, 120], uncle: [200, 60, 200], heavy: [350], five: [150, 40, 60], swap: [40, 40, 40, 40, 40], foe: [30], joke: [60, 60, 60], edge: [90, 60, 90], land: [40], perfect: [30, 30, 30, 30, 140], boost: [25, 25, 40, 25, 60, 25, 90], food: [25], flip: [90], tuna: [140, 30, 60], oar: [60, 20, 120], ball: [50, 30, 90], toss: [45], lock: [25, 40, 25], arm: [30, 30, 30, 30, 90], dash: [20, 20, 40], spin: [25], trick: [30, 30, 30, 30, 140], dodge: [40, 40, 40], item: [30, 40, 30], free: [40, 40, 40], stuck: [60, 60, 60, 60, 60, 60, 60], block: [40, 30, 120], aimed: [180, 60, 180], warn: [200, 80, 200, 80, 200], no: [20, 40, 20], win: [80, 60, 80, 60, 80, 60, 400],
   octopus: [60, 40, 110, 40, 180, 40, 260], aliens: [20, 30, 20, 30, 20, 30, 20, 30, 20, 30, 20, 30, 200], wave: [40, 20, 60, 20, 90, 20, 130, 20, 200], jet: [35, 15, 35, 15, 35, 15, 35, 15, 35, 15, 35, 15, 250], tick: [18], now: [90] }
-const FLASH = { hit: '#ff3b3b', ko: '#ff3b3b', launch: '#ffffff', kick: '#ffe14a', flip: '#ffe14a', tuna: '#ffe14a', oar: '#ffe14a', ball: '#ff6fb0', arm: '#ff3b30', food: '#25d366', trick: '#ffe14a', punch: '#ffe14a', rage: '#ff6a2a', capy: '#2f7bff', big: '#7dff6a', bump: '#ff9a3b', sea: '#2f7bff', perfect: '#ffe14a', warn: '#ffffff', aimed: '#ff3bd0', boost: '#4dfff0', stuck: '#ffb020', win: '#ffe14a', octopus: '#ff5fa8', aliens: '#7dff6a', wave: '#4fc8ff', jet: '#ff8a3b', now: '#25d366' }
-const canBuzz = !!navigator.vibrate; let A
+const FLASH = { hit: '#ff3b3b', ko: '#ff3b3b', launch: '#ffffff', kick: '#ffe14a', flip: '#ffe14a', tuna: '#ffe14a', oar: '#ffe14a', ball: '#ff6fb0', arm: '#ff3b30', food: '#25d366', trick: '#ffe14a', punch: '#ffe14a', rage: '#ff6a2a', capy: '#2f7bff', big: '#7dff6a', bump: '#ff9a3b', rush: '#ffc21a', sea: '#2f7bff', perfect: '#ffe14a', warn: '#ffffff', aimed: '#ff3bd0', boost: '#4dfff0', stuck: '#ffb020', win: '#ffe14a', octopus: '#ff5fa8', aliens: '#7dff6a', wave: '#4fc8ff', jet: '#ff8a3b', now: '#25d366' }
+const canBuzz = !!navigator.vibrate; let until = 0, power = 0
 function buzz(name) {
   const p = BUZZ[name]; if (!p) return
-  if (canBuzz) navigator.vibrate(p); else { let t = 0; p.forEach((ms, i) => { if (!(i % 2)) { setTimeout(() => $('haptic').click(), t); beep(ms, t, name) } t += ms }) }
-  if (FLASH[name]) $('flash').animate([{ background: FLASH[name], opacity: canBuzz ? .35 : .7 }, { background: FLASH[name], opacity: 0 }], { duration: canBuzz ? 260 : 420 })
+  if (FLASH[name]) $('flash').animate([{ background: FLASH[name], opacity: canBuzz ? .25 : .4 }, { background: FLASH[name], opacity: 0 }], { duration: 260 })
+  const now = performance.now(), w = max(...p.filter((_, i) => !(i % 2))); if (now < until && w < power) return // 新的震動會把舊的蓋掉：重的還沒震完，輕的就跳過
+  until = now + p.reduce((a, b) => a + b); power = w
+  if (canBuzz) return navigator.vibrate(p)
+  let t = 0; p.forEach((ms, i) => { if (!(i % 2)) for (let d = 0; d < ms; d += 50) setTimeout(() => $('haptic').click(), t + d); t += ms }); if (w >= 60) thump(p)
 }
-function beep(ms, wait, name) { if (A?.state !== 'running') return; const t = A.currentTime + wait / 1000, o = A.createOscillator(), g = A.createGain(); o.type = 'triangle'; o.frequency.value = { hit: 110, bump: 140, sea: 90, stuck: 180, warn: 880, aimed: 740, perfect: 1200, now: 1050, tick: 660 }[name] || 420; g.gain.setValueAtTime(.28, t); g.gain.exponentialRampToValueAtTime(.001, t + max(.05, ms / 1000)); o.connect(g).connect(A.destination); o.start(t); o.stop(t + max(.06, ms / 1000)) }
+// ───────── 教學字：每一種只教幾秒，學會就不再跳出來 ─────────
+const seen = (() => { try { return JSON.parse(localStorage.getItem('seen')) || {} } catch { return {} } })(); let clock = 0, gap = 0
+const lesson = (key, sec) => (seen[key] = (seen[key] || 0) + gap) < sec
 
 // ───────── 畫面 ─────────
 const show = name => ['join', 'lobby', 'race'].forEach(k => $(k)?.classList.toggle('on', k === name))
 const put = (e, s) => { if (e.textContent !== s) e.textContent = s }
-const face = look => { const i = max(0, CAST.findIndex(c => c.id === look)), e = document.createElement('span'); e.className = 'face'; e.style.backgroundPosition = `${i % 5 * 25}% ${(i / 5 | 0) * 100}%`; return e }
+const face = look => { const i = max(0, CAST.findIndex(c => c.id === look)), e = document.createElement('span'); e.className = 'face'; e.style.backgroundPosition = `${i % 5 * 25}% ${(i / 5 | 0) * 50}%`; return e }
 function button(box, key, value, ...inside) { const b = document.createElement('button'); b.append(...inside); b.dataset.key = value; b.addEventListener('click', () => { input[key] = value; if (key === 'look') store('look', value); buzz('tick'); paint() }); box.append(b) }
 for (const c of CAST) button($('looks'), 'look', c.id, face(c.id), c.name)
 function paint() {
@@ -71,14 +77,14 @@ for (const n of ['pointerup', 'pointercancel']) $('pad').addEventListener(n, e =
 $('ready').onclick = async () => { if (SOLO) await unlock(); input.ready = !input.ready; buzz('tick'); paint() }
 for (const b of document.querySelectorAll('[data-go]')) b.onclick = () => { input.ready = true }
 $('flip').onclick = () => { flip = -flip; $('flip').setAttribute('aria-pressed', flip < 0) }
-$('test').onclick = () => buzz('jet')
+$('test').onclick = () => { until = 0; buzz('launch') }; $('mute').hidden = canBuzz || !matchMedia('(pointer:coarse)').matches
 $('force').onclick = () => { const k = Object.keys(FORCE); force = k[(k.indexOf(force) + 1) % 3]; store('force', force); paint() }
 
 /** 一定要在點擊當下做：開聲音、要動作感測權限、全螢幕 */
 let open = false
 async function unlock() {
   if (open) return; open = true
-  if (!SOLO) try { A = new AudioContext(); A.resume() } catch {} // 單人版已經有遊戲音效
+  try { wake() } catch {}
   const ask = window.DeviceMotionEvent?.requestPermission?.() // iPhone 只在點擊的同一刻肯問，要排第一個
   if (SOLO && matchMedia('(pointer:coarse)').matches) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.(screen.orientation.type)).catch(() => {}) // 鎖住方向，傾斜才不會把畫面轉掉；iPhone 不支援
   try { await ask } catch {} // 拒絕就用觸控
@@ -88,31 +94,31 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && op
 
 // ───────── 大螢幕回來的狀態 ─────────
 function update(s) {
-  const p = s.phase, early = phase === 'load'; me = s.me; load = s.load || 0
+  const p = s.phase, early = phase === 'load'; me = s.me; load = s.load || 0; const t = performance.now(); gap = min(.1, (t - clock) / 1000); clock = t
   if (p !== phase) {
-    phase = p; if (!early) input.ready = false // 準備中就先按了開始，好了要直接開跑
+    phase = p; try { localStorage.setItem('seen', JSON.stringify(seen)) } catch {} if (!early) input.ready = false // 準備中就先按了開始，好了要直接開跑
     if (p === 'intro') { events = -1; alerted = '' } input.dash = false
     if (p === 'countdown' && motion && abs(roll) < 25) zero = roll // 開跑前自動把目前角度當正中間
-    if (p === 'race') { buzz('now'); put($('msg'), '') } $('teach').hidden = s.stage > 0 || p !== 'intro'; $('grip').hidden = !before321() || !$('teach').hidden; if (p === 'score' || p === 'final') buzz('win'); paint()
+    if (p === 'race') { buzz('now'); put($('msg'), '') } $('teach').hidden = s.stage > 0 || p !== 'intro' || seen.start > 8; $('grip').hidden = !before321() || !$('teach').hidden || seen.start > 16; if (p === 'score' || p === 'final') buzz('win'); paint()
   }
   const racing = me?.place && ['intro', 'countdown', 'race'].includes(p); show(racing ? 'race' : SOLO && !['load', 'lobby'].includes(p) ? '' : 'lobby'); if (p === 'load' || me && p === 'lobby') paint()
   put($('title'), me?.place && (p === 'score' || p === 'final') ? `${p === 'final' ? '比賽結束' : `這關第 ${me.place} 名`}，共 ${me.points} 分` : '選角色')
   put($('wait'), p === 'offline' ? '大螢幕還沒打開。' : !me ? '這場已經開始或人滿了，請等下一場。' : p === 'score' ? '大家都按準備好，就直接下一關。' : '')
   $('looks').hidden = p === 'score'; if (!racing) return
-  if (before321()) { for (const k of ['stand', 'lie']) $('grip').querySelector('.' + k).classList.toggle('on', me.start === k); $('grip').style.setProperty('--p', me.power + '%'); $('grip').classList.toggle('full', me.power > 85) }
+  if (before321()) { lesson('start', 0); for (const k of ['stand', 'lie']) $('grip').querySelector('.' + k).classList.toggle('on', me.start === k); $('grip').style.setProperty('--p', me.power + '%'); $('grip').classList.toggle('full', me.power > 85) }
   put($('place'), `第 ${me.place} 名`); put($('speed'), me.time ? `${me.time.toFixed(2)} 秒` : `${me.kmh} km/h`); $('stam').style.width = me.stam + '%'
-  const c = COLORS[me.k]; put($('lane'), c ? c[0] + '色水道' : ''); document.body.style.setProperty('--lane', c ? c[1] : '#49b8d8'); for (const [i, k] of ['goL', 'goR'].entries()) $(k).classList.toggle('on', p === 'race' && !me.stuck && me.aim?.[i] === 'ok') // 這邊現在跳得到
+  const c = COLORS[me.k]; put($('lane'), c ? c[0] + '色水道' : ''); document.body.style.setProperty('--lane', c ? c[1] : '#49b8d8')
   if (events < 0) events = me.events; if (me.events !== events) { events = me.events; if (me.buzz !== 'warn') { put($('msg'), SHOUT[me.buzz] || ''); buzz(me.buzz) } }
   if (p !== 'race') { put($('msg'), p === 'intro' ? `第 ${s.stage + 1} 關` : ''); return }
   // 事件預告只在手機上出現
   const a = me.alert, key = a ? a.type + a.k : ''; $('alert').hidden = !a
-  if (a) { const e = EVENTS[a.type], [name, color] = COLORS[a.k], n = Math.ceil(a.sec); $('alert').style.setProperty('--c', color); put($('alert').querySelector('.icon'), e.icon); put($('alert').querySelector('b'), `${name}色：${e.tip}`); put($('alert').querySelector('em'), `${n}`); if (key !== alerted) { buzz('warn'); tick = n } else if (n < tick) { tick = n; if (n < 4) buzz('tick') } } alerted = key
-  if (me.dash && !dashing) dashed++; dashing = me.dash
+  if (a) { const e = EVENTS[a.type], [name, color] = COLORS[a.k], n = Math.ceil(a.sec); $('alert').style.setProperty('--c', color); put($('alert').querySelector('.icon'), e.icon); put($('alert').querySelector('b'), lesson(a.type, 7) ? `${name}色：${e.tip}` : ''); put($('alert').querySelector('em'), `${n}`); if (key !== alerted) { buzz('warn'); tick = n } else if (n < tick) { tick = n; if (n < 4) buzz('tick') } } alerted = key
+  if (me.kmh > 100 && !me.air && t > until + 90) buzz('road') // 破百之後水道一直在抖
   if (me.foe !== near) { near = me.foe; if (near) buzz('foe') } // 打得到人了：輕震一下
-  // 提示：打得到人、鎖定了、被抱住、飛在空中、特技入口快到了；前兩次體力夠時教衝刺
+  // 被抱住一定要提示，其他的教會就不再出現
   const [, , up, wag, , , , , flat] = words(), k = me.kick, hit = me.foe || me.lock, fly = me.air && !hit, entry = k !== null && k !== undefined && !me.stuck && !hit && !fly, now = entry && abs(k) < .25, C = $('cue'); C.classList.toggle('now', now || fly || !!hit); C.classList.toggle('shake', !!me.stuck)
-  const text = me.time ? '' : me.foe ? '👊 甩！' : me.lock ? '🎯 甩！' : me.stuck ? `${wag}！` : fly ? `${up}做特技` : entry ? now ? `${up}！` : '準備…' : dashed < 2 && me.stam > 60 && !me.dash && me.kmh > 40 ? `${flat}：衝刺` : ''; put($('cueText'), text); C.hidden = !text; $('ring').style.opacity = entry && k > 0 ? 1 : 0
-  if (entry) { $('ring').style.transform = `scale(${1 + max(0, k) * .9})`; const q = Math.ceil(k / .4); if (q !== kicked) { kicked = q; buzz(q < 1 ? 'now' : 'tick') } } else kicked = 0
+  const text = me.time ? '' : me.stuck ? `${wag}！` : hit ? lesson('hit', 4) ? '👊 甩！' : '' : fly ? lesson('fly', 4) ? `${up}做特技` : '' : now ? lesson('up', 3) ? `${up}！` : '' : !entry && me.stam > 60 && !me.dash && me.kmh > 40 && lesson('dash', 5) ? `${flat}：衝刺` : ''; put($('cueText'), text); C.hidden = !text
+  if (entry) { const q = Math.ceil(k / .4); if (q !== kicked) { kicked = q; buzz(q < 1 ? 'now' : 'tick') } } else kicked = 0
 }
 /** link 把操作送出去，拿回自己的狀態 */
 export function start(link) {

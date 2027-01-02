@@ -7,7 +7,7 @@
 :root{--ink:#06283a;--sun:#ffd23f}
 body{margin:0;overflow:hidden;background:#8fd8f2;color:#fff;font:18px/1.45 "PingFang TC","Noto Sans TC",system-ui,sans-serif;font-variant-numeric:tabular-nums}
 canvas{position:fixed;inset:0;display:block;width:100vw;height:100vh}
-.face{display:inline-block;width:1em;height:1em;border-radius:50%;background:#bfe6f7 url(avatars.jpg) 0 0/500% 200%;border:.05em solid #fff;flex:none}
+.face{display:inline-block;width:1em;height:1em;border-radius:50%;background:#bfe6f7 url(avatars.jpg) 0 0/500% 300%;border:.05em solid #fff;flex:none}
 .view{position:fixed;padding:1.6vh 1.4vw;pointer-events:none;text-shadow:0 2px 6px #04384fc0;overflow:hidden;--f:min(3.4vw,6vh)}
 .views2 .view,.views3 .view,.views4 .view{--f:min(2.4vw,4.4vh);box-shadow:inset 0 0 0 1px #fff8}
 .views2 .view{padding-top:6vh}
@@ -55,7 +55,7 @@ h1{margin:0 0 4px;font-size:40px;line-height:1.15}h2{margin:16px 0 6px;font-size
   <h1>滑水道競速</h1><p>三關定勝負，最後一關是驚喜關，分數加倍。起跑前手機直拿是站、平放是躺，倒數時用力搖集氣。</p>
   <div class="join"><img src="/qr.svg" alt="手機掃描加入的 QR Code"><div>手機連同一個 Wi-Fi，掃描加入，再選角色。<small>跳出憑證警告時，選「進階／顯示詳細資訊」再繼續前往。</small><small>不想過警告就用觸控版：<span id="touch"></span></small></div></div>
   <h2>玩家（最多 4 人，人數就是水道數，不足 4 人由電腦補）</h2><ul id="people" class="rows"></ul>
-  <h2>規則</h2><p>旗子顏色就是道具：紅色武器、綠色體力、藍色加速、條紋游泳圈擋一次、黃色三顆水球、黑色別拿。拿到武器或打中人升一級，摔倒降一級；飛在空中往上翻做特技，手機放平衝刺。</p><p>水道長短、快慢都不同，要自己猜。事件預告只出現在手機上，剛撞過人的可能收到假消息。</p>
+  <h2>規則</h2><p>光柱顏色就是道具：紅色武器、綠色體力、藍色加速、條紋游泳圈擋一次、黃色三顆水球、黑色別拿。拿到武器或打中人升一級，摔倒降一級；飛在空中往上翻做特技，手機放平衝刺。</p><p>水道長短、快慢都不同，要自己猜。事件預告只出現在手機上，剛撞過人的可能收到假消息。</p>
   <p class="keys">沒手機：空白鍵加入，再按一次準備。← → 閃躲，↑ 跳，↓ 衝刺，A／D 換水道，X 搖（集氣、甩掉），C 換角色，Q 換站或躺。</p>
 </section>
 <section id="score" class="panel" hidden><h1 id="scoreTitle"></h1><ul id="scoreRows" class="rows"></ul><h2>揭曉：每條水道的真正長度和流速</h2><div id="lanes" class="lanes"></div><p id="lies" class="keys"></p><p id="next" class="keys"></p></section>

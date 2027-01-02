@@ -1,6 +1,6 @@
 // 實拍素材（Poly Haven，CC0）：掃描材質疊成一疊貼圖、天空 HDRI、樹葉、岩石。打包方式見 make/photo.py、make/rocks.mjs
 import * as THREE from 'three'
-import { U } from './world.js'
+import { U, SWIFT } from './world.js'
 import { LAND, KELP } from './kit.js'
 /** 每個世界用到的材質，順序就是貼圖的層：0 地面 1 第二種地面 2 路邊 3 岩壁 4 岩石模型 5 滑道 6 樹皮 7 金屬 */
 export const LAYERS = {
@@ -25,7 +25,7 @@ let A, B, quad, cam, now
 /** 換成這個世界的貼圖。回傳 Promise，好了才揭幕。again：顯示卡被系統清空過，同一個世界也要重畫 */
 export async function use(look, renderer, again) {
   if (!A) {
-    [A, B] = [0, 1].map(() => new THREE.WebGLArrayRenderTarget(SIZE, SIZE, 8, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8 })); U.pA.value = A.texture; U.pB.value = B.texture
+    [A, B] = [0, 1].map(() => new THREE.WebGLArrayRenderTarget(SIZE, SIZE, 8, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: SWIFT ? 4 : 8 })); U.pA.value = A.texture; U.pB.value = B.texture
     quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { a: { value: null }, mode: { value: 0 } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: COPY })); quad.frustumCulled = false; cam = new THREE.Camera()
   }
   if (now === look && !again) return; now = look; const L = LAYERS[look], from = {}

@@ -1,17 +1,19 @@
 // 場景：水道、水面、天空、海與四個世界的造景。材質細節來自一張共用的紋理，四分割時才跑得動
 import * as THREE from 'three'
 import { mergeGeometries, mergeVertices } from './vendor/merge.js'
-import { frame, onWall, bed, add, sub, len, mix, unit, cross, smooth, clamp, rng, mergeAt, curlAt, HUB, PIPE, GAP } from './tracks.js'
+import { frame, onWall, bed, add, sub, len, mix, unit, cross, smooth, clamp, rng, mergeAt, curlAt, sectionAt, HUB, PIPE, GAP } from './tracks.js'
 import { COLORS } from './game.js'
 import { PHOTO, ROCK } from './photo.js'
 import { KIT, KELP } from './kit.js'
 import { SEA, FLORA, makeLand, waterMaps, groundMat, rockMat, leafMat } from './land.js'
 const { sin, cos, abs, min, max, floor, PI, hypot, sqrt, atan2 } = Math, TAU = PI * 2
+/** 手機單人版走快的那條路：不做水面反射、接觸陰影和時間抗鋸齒，改用硬體抗鋸齒加高解析度 */
+export const SWIFT = document.body.dataset.mode === 'solo'
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c)
 const glsl = c => `vec3(${C(c).toArray().map(v => v.toFixed(4))})`
 export const U = { t: { value: 0 }, detail: { value: null }, wake: { value: Array.from({ length: 6 }, () => new THREE.Vector4(-9, 0, 0, 0)) }, fogA: { value: C('#fff') }, sunDir: { value: V(0, 1, 0) }, orb: { value: V(0, 1, 0) }, wA: { value: null }, wB: { value: null }, pA: { value: null }, pB: { value: null },
   skyT: { value: Object.assign(new THREE.DataTexture(new Uint8Array([66, 92, 138, 255, 92, 118, 152, 255, 124, 140, 158, 255, 152, 152, 148, 255]), 1, 4), { magFilter: THREE.LinearFilter, needsUpdate: true }) }, // 先用一條漸層，實拍天空載好再換
-   sky: { value: new THREE.Vector4(1, 0, 0, 0) }, air: { value: new THREE.Vector4(.001, 40, 0, 0) }, airSun: { value: C('#fff') }, hue: { value: [C('#fff'), C('#fff'), C('#fff')] }, lit: { value: C('#fff') }, hush: { value: 1 }, // sky：亮度、太陽方位、鮮豔度、遠方統一的亮霧佔多少；lit：白色的東西在這個世界有多亮；hush：毛的層次每格錯開一點，疊起來就看不出一層一層；air：濃度、霧層厚度、霧層高度、是不是水底
+   sky: { value: new THREE.Vector4(1, 0, 0, 0) }, air: { value: new THREE.Vector4(.001, 40, 0, 0) }, airSun: { value: C('#fff') }, hue: { value: [C('#fff'), C('#fff'), C('#fff')] }, lit: { value: C('#fff') }, fill: { value: V(0, 0, 0) }, hush: { value: 1 }, // sky：亮度、太陽方位、鮮豔度、遠方統一的亮霧佔多少；lit：白色的東西在這個世界有多亮；hush：毛的層次每格錯開一點，疊起來就看不出一層一層；air：濃度、霧層厚度、霧層高度、是不是水底
   ssC: { value: null }, ssZ: { value: null }, ssP: { value: new THREE.Matrix4() }, ssE: { value: V() }, ssB: { value: new THREE.Vector4(0, 0, 1, 1) }, ssOn: { value: 0 }, ssF: { value: 0 } }
 
 // ───────── 共用紋理：R 大斑駁、G 細顆粒、B 泡沫網、A 刷痕；四邊可以無縫接 ─────────
@@ -43,7 +45,7 @@ THREE.Material.prototype.onBeforeCompile = airy
 KELP.onBeforeCompile = s => { airy(s); s.uniforms.t = U.t; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float t;').replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat sw=t*.9+instanceMatrix[3].x*.2+position.y*.35;transformed.xz+=vec2(sin(sw),cos(sw*.8))*position.y*.055;'); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb*=vec3(1.15,.8,.55);').replace('#include <opaque_fragment>', 'outgoingLight+=diffuseColor.rgb*vec3(.5,.62,.3);\n#include <opaque_fragment>') }
 KELP.customProgramCacheKey = () => 'kelp'
 // 反射：拿上一格畫面當鏡子，沿著反射方向一步一步找會打到什麼；找不到就用天空
-export const MIRROR = `uniform sampler2D ssC,ssZ;uniform mat4 ssP;uniform vec3 ssE;uniform vec4 ssB;uniform float ssOn,ssF;
+export const MIRROR = SWIFT ? 'vec4 mirror(vec3 W,vec3 R,float t,float grow){return vec4(0.);}' : `uniform sampler2D ssC,ssZ;uniform mat4 ssP;uniform vec3 ssE;uniform vec4 ssB;uniform float ssOn,ssF;
 vec4 mirror(vec3 W,vec3 R,float t,float grow){if(ssOn<.5)return vec4(0.);float j=fract(52.9829189*fract(dot(gl_FragCoord.xy+5.588238*mod(ssF,8.),vec2(.06711056,.00583715)))),a=0.;t*=.6+.8*j;vec3 O=W-ssE;
 for(int k=0;k<10;k++){vec4 q=ssP*vec4(O+R*t,1.);if(q.w<.05)break;vec2 g=q.xy/q.w*.5+.5;if(any(lessThan(g,vec2(0.)))||any(greaterThan(g,vec2(1.))))break;float z=textureLod(ssZ,ssB.xy+g*ssB.zw,0.).z,d=q.w-z;
 if(d>0.&&d<(t-a)*1.3+.12){float b=t;for(int m=0;m<3;m++){float c=(a+b)*.5;q=ssP*vec4(O+R*c,1.);g=q.xy/q.w*.5+.5;if(q.w>textureLod(ssZ,ssB.xy+g*ssB.zw,0.).z)b=c;else a=c;}vec2 e=smoothstep(vec2(0.),vec2(.14),g)*smoothstep(vec2(1.),vec2(.86),g);return vec4(min(textureLod(ssC,ssB.xy+g*ssB.zw,0.).rgb,vec3(8.)),e.x*e.y);}a=t;t=t*grow+.04;}return vec4(0.);}`
@@ -164,7 +166,8 @@ function sweep(T, k, rows, strips, look) {
   }
   const size = strips.map(([p]) => typeof p === 'function' ? p(rows[0]).length : p.length), w = size.reduce((a, b) => a + b, 0)
   for (let j = 0; j < rows.length - 1; j++) { let o = 0; for (const n of size) { for (let i = 0; i < n - 1; i++) { const a = j * w + o + i, b = a + w; idx.push(a, a + 1, b, a + 1, b + 1, b) } o += n } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(q, 4)); g.setIndex(idx); g.computeBoundingSphere(); return g
+  const full = idx.length; for (let j = 0; j < rows.length - 1; j += 3) { const e = min(rows.length - 1, j + 3); let o = 0; for (const n of size) { for (let i = 0; i < n - 1; i++) { const a = j * w + o + i, b = e * w + o + i; idx.push(a, a + 1, b, a + 1, b + 1, b) } o += n } } // 後面再接一份三節併一節的，遠看用
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(q, 4)); g.setIndex(idx); g.userData.cut = [[0, full], [full, idx.length - full]]; g.setDrawRange(0, full); g.computeBoundingSphere(); return g
 }
 /** 水道材質。kind：'' 開放式、'tube' 封閉隧道、'hub' 合流區（顏色依出口分區）、'cave' 大家擠在一起的大圓管 */
 function laneMat(look, color, kind = '', n = 4, wide = PIPE * PI) {
@@ -229,17 +232,17 @@ function waterMat(look, index, roof = 'step(2.,vQ.w)', flow = '1.') { // roof：
 
 // ───────── 天空、海 ─────────
 function skyDome(L, look) {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(1800, 48, 28), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: { t: U.t, detail: U.detail, sd: U.orb, disc: { value: 1 }, low: { value: V(...(L.ground || [0, 0, 0])).multiply(V(...C(L.sun[0]).toArray()).multiplyScalar(L.sun[1] / PI * unit(L.sun[2])[1]).addScalar(.35)) } }, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.);}',
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1800, 48, 28), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { t: U.t, detail: U.detail, sd: U.orb, disc: { value: 1 }, low: { value: V(...(L.ground || [0, 0, 0])).multiply(V(...C(L.sun[0]).toArray()).multiplyScalar(L.sun[1] / PI * unit(L.sun[2])[1]).addScalar(.35)) } }, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.);gl_Position.z=gl_Position.w*.9999999;}', // 畫在最遠處，被擋住的地方就不用算
     fragmentShader: `varying vec3 d;uniform float t,disc;uniform sampler2D detail;uniform vec3 sd,low;${AIR}
       void main(){vec3 n=normalize(d);float h=n.y,s=max(0.,dot(n,sd));
       ${look === 'ocean' ? `vec3 c=mix(${glsl(L.low)},${glsl(L.mid)},smoothstep(-.35,.45,h));c=mix(c,${glsl(L.up)}*1.6,smoothstep(.4,1.,h));vec2 p=n.xz/(abs(h)+.35);float a=texture2D(detail,p*.22+t*.012).b*texture2D(detail,p*.31-t*.017).b;c+=vec3(.5,.9,.8)*a*smoothstep(.35,.95,h)*2.6;float ang=atan(n.z,n.x);float ray=textureLod(detail,vec2(ang*.4775+t*.006,.3),1.).r*textureLod(detail,vec2(ang*1.2732-t*.01,.7),1.).r;c+=vec3(.2,.5,.5)*smoothstep(.22,.5,ray)*smoothstep(-.2,.8,h)*.7;c=c*sky.x+airSun*pow(s,40.)*.5;`
     // 實拍天空只有 2048 寬：用雜訊把取樣點推歪一點，再替雲補上細部，放大才不糊
     : `vec2 p=n.xz/(max(h,0.)+.25);vec4 k=texture2D(detail,p*.19+t*.0005),k2=texture2D(detail,p*.71-t*.0007),k3=texture2D(detail,p*2.3);vec3 c=heaven(normalize(n+vec3(k2.r-.5,(k3.r-.5)*.6,k.g-.5)*.011),0.);float mx=max(c.r,max(c.g,c.b)),wh=smoothstep(.5,.92,min(c.r,min(c.g,c.b))/mx);c*=1.+((k2.r-.5)*.5+(k3.r-.5)*.4)*wh*.55;c=mix(c,haze(n),smoothstep(.13,-.01,h)*.8);c=mix(c,low,smoothstep(-.03,-.22,h));c+=airSun*disc*(pow(s,7.)*.1+pow(s,90.)*.35+smoothstep(.99955,.9998,s)*18.);`}
-      gl_FragColor=vec4(c,1.);}` })); airy(m.material); m.renderOrder = -10; m.frustumCulled = false; return m
+      gl_FragColor=vec4(c,1.);}` })); airy(m.material); m.renderOrder = 1; m.frustumCulled = false; return m
 }
 function seaPlane(L) {
   const m = new THREE.Mesh(new THREE.RingGeometry(1, 4600, 64, 5).rotateX(-PI / 2), new THREE.ShaderMaterial({ uniforms: { t: U.t, detail: U.detail, sd: U.sunDir, wA: U.wA, wB: U.wB }, vertexShader: 'varying vec3 w;void main(){vec4 p=modelMatrix*vec4(position,1.);w=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}',
-    fragmentShader: `varying vec3 w;uniform float t;uniform sampler2D detail,wA,wB;uniform vec3 sd;${AIR}${MIRROR}${SEA(L)}void main(){vec3 col=sea(w,1.);vec4 m=mirror(w,seaR,2.5,1.75);col+=(m.rgb-heaven(seaR,2.5))*seaF*m.a;gl_FragColor=vec4(aerial(col,w-cameraPosition),1.);}` })); airy(m.material); glassy(m.material); m.position.y = -.6; return m
+    fragmentShader: `varying vec3 w;uniform float t;uniform sampler2D detail,wA,wB;uniform vec3 sd;${AIR}${MIRROR}${SEA(L)}void main(){vec3 col=sea(w,1.);vec4 m=mirror(w,seaR,2.5,1.75);col+=(m.rgb-heaven(seaR,2.5))*seaF*m.a;gl_FragColor=vec4(aerial(col,w-cameraPosition),1.);}` })); airy(m.material); glassy(m.material); m.position.y = -.6; m.renderOrder = .5; return m
 }
 
 // ───────── 造景零件 ─────────
@@ -270,7 +273,7 @@ export function makeWorld(T, renderer, cuts = []) {
   U.detail.value ??= detailTexture(); [U.wA.value, U.wB.value] = waterMaps(renderer); props ??= {}
   const look = T.look, L = LOOKS[look], kind = L.land, scene = new THREE.Scene(), R = rng(T.seed + 99), junk = [], keep = o => (junk.push(o), o), M4 = new THREE.Matrix4(), ticks = [], near = [], broken = cuts.map(() => [])
   const dir = V(...L.sun[2]).normalize(), az = atan2(dir.z, dir.x), el = L.sky[1] * PI / 180, hot = C(L.sun[0]).multiplyScalar(L.sun[1] / PI), hz = L.haze && C().setRGB(...L.haze); U.sunDir.value.copy(dir); U.orb.value.set(cos(az) * cos(el), sin(el), sin(az) * cos(el)); U.sky.value.set(L.sky[0], az, L.sky[2], L.sky[3] || 0); U.air.value.set(...L.air, L.haze ? 0 : 1); U.airSun.value.copy(hot); U.hue.value = L.haze ? [hz, hz, hz] : [C(L.low), C(L.mid), C(L.up)].map(c => c.multiplyScalar(L.sky[0]))
-  U.lit.value.copy(hot).lerp(C().setScalar(hot.g), .65).multiplyScalar(.55).add(C().setRGB(.42, .44, .48)); if (!L.haze) U.lit.value.multiply(C().setRGB(.5, .95, 1))
+  U.lit.value.copy(hot).lerp(C().setScalar(hot.g), .65).multiplyScalar(.55).add(C().setRGB(.42, .44, .48)); if (!L.haze) U.lit.value.multiply(C().setRGB(.5, .95, 1)); U.fill.value.set(...(L.haze ? [.07, .06, .05] : [.95, .62, .5])) // 海底：人身上補一道暖光，才不會跟水一樣綠
   scene.fog = new THREE.Fog('#fff', 1, 2000); const dome = skyDome(L, look); keep(dome.geometry); keep(dome.material); scene.add(dome)
   // 環境光和反射都來自這片天空。實拍天空載好之後要再呼叫一次
   let env; const light = () => { const e = new THREE.Scene(), gen = new THREE.PMREMGenerator(renderer), k = dome.material.uniforms.disc; env?.dispose(); k.value = 0; e.add(dome.clone()); env = gen.fromScene(e, 0, 1, 2500); k.value = 1; scene.environment = env.texture; gen.dispose() }; light()
@@ -295,6 +298,14 @@ export function makeWorld(T, renderer, cuts = []) {
   // 合流區：一整片寬水道，或是大家擠在一起的大圓管
   const hubM = keep(laneMat(look, '#ffffff', 'hub', N)), caveM = keep(laneMat(look, '#ffffff', 'cave', N, T.merges.find(m => m.kind === 'pipe').wide)), hubW = keep(waterMat(look, HUB)), caveW = keep(waterMat(look, HUB, '1.'))
   for (const m of T.merges) { const S = wideStrips(m), Ww = wideWater(m); for (let a = m.from; a < m.to - 1; a += 22) { const b = min(m.to, a + 22), rows = Array.from({ length: 12 }, (_, i) => a + (b - a) * i / 11); for (const [st, mat, o] of [[S, m.kind === 'pipe' ? caveM : hubM, 0], [Ww, m.kind === 'pipe' ? caveW : hubW, 2]]) { const x = new THREE.Mesh(keep(sweep(T, HUB, rows, st, look)), mat); x.renderOrder = o; x.userData.u = [a, b]; x.receiveShadow = true; x.castShadow = !o; near.push(x); scene.add(x) } } }
+  // 貼著水道的拱門和三角旗：東西越近、掠過得越快，速度感越強。會飛起來的坡頂、隧道、特技段不放
+  const gates = Array.from({ length: N }, () => []), poles = []
+  const tri = new THREE.BufferGeometry().setFromPoints([V(0, 1.42, 0), V(0, .9, 0), V(0, 1.16, .95), V(0, 1.42, 0), V(0, 1.16, .95), V(0, .9, 0)]); tri.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(12), 2)); tri.computeVertexNormals()
+  for (let k = 0; k < N; k++) {
+    const A = part(new THREE.TorusGeometry(3.25, .13, 6, 18, PI), COLORS[k][1], 0), P = merge([part(G.tube(.045, .045, 1.9, 6), '#f4f2ec', 0, { p: [0, .5, 0] }), part(tri, COLORS[k][1], 0)])
+    const free = u => { const F = frame(T, k, u), l = T.lanes[k]; return F.n[1] > .7 && !mergeAt(T, u) && !curlAt(T, k, u) && !l.tag[floor(u)] && !cuts.some(c => u > c.a - 6 && u < c.b + 40) && sectionAt(T, u).type === 'flow' }, fly = u => { for (let i = -24; i < 8; i += 2) if (frame(T, k, clamp(u + i, 0, T.end - 1)).kn < -.014) return true }
+    for (const [g, gap, arch] of [[merge([A]), 47, 1], [P, 8, 0]]) for (let a = 20; a < T.end - 12; a += 94) { const list = []; for (let u = a + (arch ? k * 9 : k * 2), i = 0; u < a + 94 && u < T.end - 12; u += gap, i++) { if (!free(u) || arch && (fly(u) || !free(u - 5) || !free(u + 5))) continue; const F = frame(T, k, u), s = i % 2 ? 1 : -1, m = new THREE.Matrix4().makeBasis(V(...F.r), V(...F.n), V(...F.f.map(v => -v))).setPosition(...add(add(F.p, F.r, arch ? 0 : s * 2.95), F.n, arch ? -.1 : 0)); list.push(m); if (arch) gates[k].push(u) } if (!list.length) continue; const im = new THREE.InstancedMesh(keep(g), pm, list.length); list.forEach((m, i) => im.setMatrixAt(i, m)); im.computeBoundingSphere(); im.castShadow = im.userData.shade = !!arch; im.userData.u = [a, a + 94]; im.userData.small = !arch; near.push(im); scene.add(im) }
+  }
   const find = n => KIT[look + '-' + n] || KIT[n], model = n => [find(n).geometry, n === 'kelp' ? KELP : find(n).material], CH = 24, lots = Array.from({ length: CH }, () => ({})), set = (name, u, m, tone = 1) => { m.tone = tone; (lots[clamp(floor(u / T.length * CH), 0, CH - 1)][name] ??= []).push(m) }
   const put = (name, u, p, s = 1, ry = 0, tilt = 0, tone = 1) => set(name, u, M4.clone().compose(V(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, ry, 0, 'YXZ')), typeof s === 'number' ? V(s, s, s) : V(...s)), tone)
   /** 從 p 往下一節一節接到地面；一節四公尺 */
@@ -353,14 +364,15 @@ export function makeWorld(T, renderer, cuts = []) {
   const tone = C(), build = n => props[n] ??= PROPS[n]()
   lots.forEach((lot, c) => { for (const [name, list] of Object.entries(lot)) {
     const rock = ROCK[name], kit = find(name), p = rock || kit || build(name), tree = p.leaf, small = /tuft|dry|fern|shrub|coral|kelp/.test(name), layers = kit ? [model(name)] : rock ? [[rock, stone, 1], [ROCK[name.toLowerCase()], stone, 2]] : tree ? [[p.leaf, /tuft|dry|fern/.test(name) ? grass : leaf], ...p.trunk ? [[p.wood ??= wood(p.trunk, TREES[name.slice(0, -1)]), pm]] : []] : []
-    for (const [g, m, lod] of layers) { const im = new THREE.InstancedMesh(g, m, list.length); list.forEach((q, i) => { im.setMatrixAt(i, q); if (m === leaf || m === grass) im.setColorAt(i, tone.setRGB(q.tone * 1.05, q.tone, q.tone * .92)) }); im.computeBoundingSphere(); im.castShadow = !/tuft|dry|fern|boat|balloon/.test(name); im.userData.lod = lod; im.receiveShadow = true; im.userData.u = [c * T.length / CH, (c + 1) * T.length / CH]; im.userData.small = small; near.push(im); scene.add(im) } } })
+    for (const [g, m, lod] of layers) { const im = new THREE.InstancedMesh(g, m, list.length); list.forEach((q, i) => { im.setMatrixAt(i, q); if (m === leaf || m === grass) im.setColorAt(i, tone.setRGB(q.tone * 1.05, q.tone, q.tone * .92)) }); im.computeBoundingSphere(); im.castShadow = im.userData.shade = !/tuft|dry|fern|boat|balloon/.test(name); im.userData.lod = lod; im.receiveShadow = true; im.userData.u = [c * T.length / CH, (c + 1) * T.length / CH]; im.userData.small = small; near.push(im); scene.add(im) } } })
   // 魚群繞著水道游
   if (look === 'ocean') { const sets = ['fishA', 'fishB', 'fishC'].map((f, j) => { const n = 130, im = new THREE.InstancedMesh(...model(f), n), seed = Array.from({ length: n }, (_, i) => ({ u: floor(i / 13) * 150 + R(-6, 6) + j * 50 + 30, a: floor(i / 13) % 2 ? 1 : -1, o: [R(-4, 4), R(-3, 3), R(-7, 7)], g: R(6, 15), s: R(.6, 1.1), p: R(9) })); im.frustumCulled = false; scene.add(im); return [im, seed] }); ticks.push((c, t, first) => { if (first) for (const [im, seed] of sets) { seed.forEach((f, i) => { const u = clamp(f.u + 26 * sin(t * .22 + floor(i / 13)), 5, T.end - 5), p = beside(u, f.a, f.g * .6 + 9, 1), dir = cos(t * .22 + floor(i / 13)) > 0 ? 0 : PI, F = T.hub.F[floor(u)]; im.setMatrixAt(i, M4.compose(V(p[0] + f.o[0] * .7, p[1] + f.o[1] + sin(t * 1.4 + f.p) * .5, p[2] + f.o[2]), new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), atan2(-F[0], -F[2]) + dir + sin(t * 9 + f.p) * .16), V(f.s, f.s, f.s))) }); im.instanceMatrix.needsUpdate = true } }) }
   { // 對準賽道方向，範圍剛好包住整條賽道
     const c = T.hub.P[floor(T.end / 2)], s = dusk.shadow, cam = s.camera, q = V(); dusk.target.position.set(...c); dusk.position.copy(dusk.target.position).addScaledVector(dir, 900); cam.up.set(0, 0, -1); cam.position.copy(dusk.position); cam.lookAt(dusk.target.position); cam.updateMatrixWorld(true); const box = new THREE.Box3()
     for (const l of T.lanes) for (let i = 0; i < l.P.length; i += 8) box.expandByPoint(q.set(...l.P[i]).applyMatrix4(cam.matrixWorldInverse)); box.expandByPoint(q.set(...B.p).applyMatrix4(cam.matrixWorldInverse)); box.expandByScalar(75)
     Object.assign(cam, { left: box.min.x, right: box.max.x, bottom: box.min.y, top: box.max.y, near: 1, far: 1900 }); cam.updateProjectionMatrix(); const w = box.max.x - box.min.x, h = box.max.y - box.min.y, k = min((document.body.dataset.weak ? 1024 : document.body.dataset.mode === 'solo' ? 2048 : 4096) / max(w, h), 4); s.mapSize.set(floor(w * k), floor(h * k)); s.bias = -.0008; s.normalBias = .5; s.radius = 2.2; s.autoUpdate = false; s.needsUpdate = true; dusk.castShadow = true }
-  return { scene, dome, sun, light, land, broken, L, look, pm, clear, beside, keep, tick(cam, t, first = true) { for (const f of ticks) f(cam, t, first) },
+  return { gates, scene, dome, sun, light, land, broken, L, look, pm, clear, beside, keep, tick(cam, t, first = true) { for (const f of ticks) f(cam, t, first) },
     /** 只畫這位玩家附近的路段；岩石近的用細的模型 */
-    range(u, ahead = 400) { for (const o of near) o.visible = !o.userData.gone && o.userData.u[1] > u - 60 && o.userData.u[0] < u + (o.userData.small ? ahead * .55 : ahead) && (!o.userData.lod || o.userData.lod === (o.userData.u[0] < u + 70 ? 1 : 2)) }, dispose() { env.dispose(); sun.dispose(); dusk.dispose(); for (const j of junk) j.dispose?.(); scene.traverse(o => o.isInstancedMesh && o.dispose()) } }
+    range(u, ahead = 400) { for (const o of near) o.visible = !o.userData.gone && o.userData.u[1] > u - 60 && o.userData.u[0] < u + (o.userData.small ? ahead * .55 : ahead) && (!o.userData.lod || o.userData.lod === (o.userData.u[0] < u + 70 ? 1 : 2)); for (const o of near) { const d = o.userData, c = o.geometry.userData.cut; if (!o.visible) continue; if (c) o.geometry.setDrawRange(...c[d.u[0] > u + 75 ? 1 : 0]); if (d.shade && !dusk.shadow.needsUpdate) o.castShadow = d.u[0] < u + 25 && d.u[1] > u - 25 } }, // 整座山的影子畫過一次就好，之後跟著人的影子只畫身邊的東西
+     dispose() { env.dispose(); sun.dispose(); dusk.dispose(); for (const j of junk) j.dispose?.(); scene.traverse(o => o.isInstancedMesh && o.dispose()) } }
 }
