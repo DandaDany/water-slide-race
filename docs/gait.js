@@ -2,11 +2,12 @@
 // support/swing IK. No mesh/texture asset substitution; legacy Body users unchanged.
 import * as THREE from 'three'
 import {BONES} from './cast.js'
+import {REFERENCE} from './gait-reference.js'
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),Q=()=>new THREE.Quaternion(),X=V(1,0,0),Y=V(0,1,0),Z=V(0,0,1)
 const PI=Math.PI,TAU=PI*2,D=PI/180,clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t,smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)},frac=x=>((x%1)+1)%1
 const rx=a=>Q().setFromAxisAngle(X,a),ry=a=>Q().setFromAxisAngle(Y,a),rz=a=>Q().setFromAxisAngle(Z,a)
 const rest=BONES.map(b=>V(...b.end).sub(V(...b.at)).normalize())
-export const GAIT={walk:{cycle:1.10,speed:1.45,duty:.59,sweep:.92,lift:.105,hip:.79,bob:.018,lean:5,arm:19,elbow:32,strike:18,off:-22},run:{cycle:.72,speed:3.5,duty:.32,sweep:.82,lift:.24,hip:.768,bob:.032,lean:12,arm:34,elbow:85,strike:8,off:-30},sprint:{cycle:.54,speed:5.65,duty:.26,sweep:.87,lift:.35,hip:.765,bob:.050,lean:23,arm:53,elbow:93,strike:8,off:-36}}
+export const GAIT={walk:{cycle:1.10,speed:1.45,duty:.59,sweep:.92,lift:.105,hip:.79,bob:.018,lean:5,arm:19,elbow:32,strike:18,off:-22,refWeight:1,walkMix:1,sprintMix:0},run:{cycle:.79,speed:3.05,duty:.36,sweep:.82,lift:.23,hip:.768,bob:.032,lean:9,arm:34,elbow:85,strike:0,off:-32,refWeight:1,walkMix:0,sprintMix:0},sprint:{cycle:.44,speed:5.65,duty:.22,sweep:.87,lift:.36,hip:.765,bob:.050,lean:18,arm:53,elbow:93,strike:8,off:-25,refWeight:1,walkMix:0,sprintMix:1}}
 export const isGait=id=>Object.hasOwn(GAIT,id)
 export const gaitCycle=(id,speed,tall=1,c=GAIT[id])=>{if(speed==null)return c.cycle;const v=Math.max(.6,speed),natural=clamp(c.cycle*Math.sqrt(c.speed/v),c.cycle*.67,c.cycle*1.32),minDuty=id==='walk'?.52:.23;return Math.max(.28,Math.min(natural,c.sweep*tall/(v*minDuty)))}
 const cached=new WeakMap()
@@ -27,6 +28,12 @@ function weightsFor(geometry,shoulder){
  }
  out.setAttribute('skinIndex',new THREE.BufferAttribute(si,4));out.setAttribute('skinWeight',new THREE.BufferAttribute(sw,4,true));cached.set(geometry,out);return out
 }
+// Retarget sampled real-world BVH joint rotations. The loop is mirrored,
+// symmetrized and spline-smoothed offline; speed/contact still matched by IK.
+function scalar(ref,key,u){const a=ref[key],x=clamp(u,0,1)*(a.length-1),i=Math.min(a.length-2,Math.floor(x));return mix(a[i],a[i+1],x-i)}
+function refScalar(c,key,u){return mix(mix(scalar(REFERENCE.run,key,u),scalar(REFERENCE.sprint,key,u),c.sprintMix),scalar(REFERENCE.walk,key,u),c.walkMix)}
+function quatAt(ref,name,t){const arr=ref.quaternions[name],x=frac(t)*arr.length,i=Math.floor(x),j=(i+1)%arr.length;return Q().fromArray(arr[i]).slerp(Q().fromArray(arr[j]),x-i)}
+function refQuat(c,name,t){return quatAt(REFERENCE.run,name,t).slerp(quatAt(REFERENCE.sprint,name,t),c.sprintMix).slerp(quatAt(REFERENCE.walk,name,t),c.walkMix)}
 function supportPose(t,c,sweep,duty,feet){
  const stance=t<duty,front=-sweep*.46,back=front+sweep,u=stance?t/duty:(t-duty)/(1-duty)
  let z,h,pitch,pivot
@@ -34,12 +41,15 @@ function supportPose(t,c,sweep,duty,feet){
  if(stance){
   z=mix(front,back,u);h=0
   pitch=mix(strike,0,smooth(u/.22))+off*smooth((u-.66)/.34)
+  if(c.refWeight){const real=refScalar(c,'stancePitch',u),a=refScalar(c,'stancePitch',0),z=refScalar(c,'stancePitch',1);const corrected=real+mix(strike-a,off-z,u);pitch=mix(pitch,clamp(corrected,-42,18),.52*c.refWeight)}
   pivot=mix(feet.heel,feet.toe,smooth(u))
  }else{
   const e=smooth(u),m=sweep*(1-duty)/duty
   z=mix(back,front,e)+m*u*(1-u)**2-m*u*u*(1-u)
   h=c.lift*Math.pow(Math.sin(PI*u),1.45)*(1+.15*Math.sin(TAU*u))
+  if(c.refWeight){const e=clamp(refScalar(c,'swingZ',u),-.12,1.12),zref=mix(back,front,e),influence=.68*c.refWeight*Math.sin(PI*u);z=mix(z,zref,influence);h=mix(h,c.lift*refScalar(c,'swingLift',u),.83*c.refWeight)}
   pitch=mix(off,-4,smooth(u/.5))+mix(0,strike+4,smooth((u-.55)/.45))
+  if(c.refWeight){const real=refScalar(c,'swingPitch',u),a=refScalar(c,'swingPitch',0),z=refScalar(c,'swingPitch',1);const corrected=real+mix(off-a,strike-z,u);pitch=mix(pitch,clamp(corrected,-45,22),.57*c.refWeight)}
   // match both pivot positions exactly at swing endpoints, avoiding a discontinuity
   pivot=mix(feet.toe,feet.heel,e)
  }
@@ -88,9 +98,9 @@ export class GaitRig{
   // Ground is not inferred from the lowest moving foot. The pelvis is placed
   // above the support ankle, with a bounded two-leg reach and airborne arc.
   const yaw=Math.sin(TAU*t)*((3+c.lean*.30)*D),roll=Math.sin(TAU*t)*2.2*D
-  const pelvis=rx(-c.lean*D*.19).multiply(ry(yaw)).multiply(rz(roll))
-  const chest=rx(-c.lean*D).multiply(ry(-yaw*.8)).multiply(rz(-roll*.6))
-  const head=rx(-c.lean*D*.18).multiply(ry(yaw*.14))
+  const pelvis=rx(-c.lean*D*.19).multiply(ry(yaw)).multiply(rz(roll)).slerp(refQuat(c,'Hips',t),.78*c.refWeight)
+  const chest=rx(-c.lean*D).multiply(ry(-yaw*.8)).multiply(rz(-roll*.6)).slerp(refQuat(c,'Spine1',t),.92*c.refWeight)
+  const head=rx(-c.lean*D*.18).multiply(ry(yaw*.14)).slerp(refQuat(c,'Head',t),.72*c.refWeight)
   let hipY=c.hip+c.bob*(.5-.5*Math.cos(2*TAU*(t-duty*.5)))
   const L1=.3701,L2=.4101,hipOff=sideData.map(sd=>V(...BONES[sd.leg].at).sub(V(...BONES[0].at)).applyQuaternion(pelvis))
   for(let i=0;i<2;i++)if(f[i].stance){
@@ -115,7 +125,7 @@ export class GaitRig{
    // and forearm share anatomical flexion plane instead of independent lag.
    const angle=-Math.cos(TAU*ts[i])*c.arm*D,flex=(c.elbow+8*Math.sin(TAU*ts[i]+.8))*D
    const a=V(sd.s*.15,-Math.cos(angle),-Math.sin(angle)).normalize(),e=V(-sd.s*.09,-Math.cos(angle+flex),-Math.sin(angle+flex)).normalize()
-   const au=limb(sd.arm,a),af=limb(sd.fore,e)
+   const side=sd.s<0?'Left':'Right',au=limb(sd.arm,a).slerp(refQuat(c,side+'Arm',t),.97*c.refWeight),af=limb(sd.fore,e).slerp(refQuat(c,side+'ForeArm',t),.97*c.refWeight)
    bs[sd.arm].quaternion.copy(chest.clone().invert().multiply(au));bs[sd.fore].quaternion.copy(au.clone().invert().multiply(af));m.skeleton.bones[sd.hand].quaternion.copy(Q().setFromAxisAngle(Z,sd.s*.06))
    qa.push({...f[i],hip:hip.toArray(),target:target.toArray(),knee:d1.clone().multiplyScalar(L1).add(hip).toArray(),reachClamped:reach>L1+L2})
   }

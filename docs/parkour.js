@@ -80,7 +80,7 @@ function start(){
 $('start').onclick=start
 function visuals(dt){
  const p0=r.players[0]
- for(let i=0;i<r.players.length;i++){const p=r.players[i],o=bodies[i];o.b.root.position.set(p.x,0,-p.s);o.m.play(p.anim);o.m.step(dt,{height:p.h,speed:Math.max(1.5,p.speed)});if(p.finish!==null)o.m.play('cheer')}
+ for(let i=0;i<r.players.length;i++){const p=r.players[i],o=bodies[i];o.b.root.position.set(p.x,0,-p.s);o.m.play(p.finish!==null?'cheer':p.anim);o.m.step(dt,{height:p.finish!==null?undefined:p.h,speed:Math.max(1.5,p.speed)})}
  for(const o of models){const q=phaseHazard(o.h,r.time);if(!o.moving)continue;if(o.h.type==='slipper'||o.h.type==='fish'){o.moving.position.x=q.x;o.moving.rotation.y=Math.sin(q.phase)*.65}else if(o.h.type==='gate')o.moving.position.y=q.active?.67:2.4;else if(o.h.type==='door')o.moving.rotation.x=q.active?.36:0;else if(o.h.type==='fan')o.moving.rotation.z=r.time*12;else if(o.h.type==='toilet'){o.moving.scale.y=q.active?.12:.035;o.moving.rotation.y=r.time*4}else if(o.h.type==='spring')o.moving.scale.y=.18+.04*Math.sin(r.time*5);else if(o.h.type==='fork')o.moving.rotation.z=r.time}
  while(trapMeshes.length<r.traps.length){const m=ball(.85,mat('#ffca5d',.4,.01,'#b9822e'));m.scale.y=.05;scene.add(m);trapMeshes.push(m)}
  trapMeshes.forEach((m,i)=>{const tr=r.traps[i];m.visible=!!tr;if(tr){m.position.set(tr.x,.05,-tr.s);m.material.opacity=.82}})
@@ -93,6 +93,6 @@ function visuals(dt){
 }
 async function init(){try{stage();portraitStage();cast=await loadCast();change($('choose').value||CAST[0].id);$('start').disabled=false;$('start').textContent='開始跑酷競速';camera.position.set(0,4.2,9);camera.lookAt(0,1,-6);last=performance.now()
  let w0=0,h0=0;function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;const lobby=!$('lobby').hidden,cam=lobby?portraitCamera:camera;const w=lobby?$('portrait').clientWidth:innerWidth,h=lobby?$('portrait').clientHeight:innerHeight;if(w>0&&h>0&&(w!==w0||h!==h0||cam.aspect!==w/h)){w0=w;h0=h;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
- if(running){acc+=dt;while(acc>=1/60){tickRace(r,1/60,controls.sample());acc-=1/60}visualAcc+=dt;if(visualAcc>=1/30){visuals(visualAcc);visualAcc=0}}if(lobby){preview?.m.step(dt);const tall=preview?.b.tall||1,d=3.45*tall+Math.max(0,.8-cam.aspect)*2.7;cam.position.set(d*.38,1.1*tall,-d*.925);cam.lookAt(0,.88*tall,0);renderer.render(portraitScene,cam)}else renderer.render(scene,camera)}
+ if(running){acc+=dt;while(acc>=1/60){tickRace(r,1/60,controls.sample());acc-=1/60}visualAcc+=dt;if(visualAcc>=1/30){visuals(visualAcc);visualAcc=0}}if(!running&&!lobby&&r?.players[0]?.finish!==null){for(const [i,o] of bodies.entries()){if(r.players[i].finish!==null){o.m.play('cheer');o.m.step(dt)}}}if(lobby){preview?.m.step(dt);const tall=preview?.b.tall||1,d=3.45*tall+Math.max(0,.8-cam.aspect)*2.7;cam.position.set(d*.38,1.1*tall,-d*.925);cam.lookAt(0,.88*tall,0);renderer.render(portraitScene,cam)}else renderer.render(scene,camera)}
  requestAnimationFrame(loop)}catch(e){console.error(e);$('loadError').textContent='無法啟動 3D 顯示：'+e.message;$('start').textContent='無法建立 WebGL'}}
 init()

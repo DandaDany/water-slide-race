@@ -30,3 +30,6 @@
 - docs/gait-run.jpg、docs/gait-sprint.jpg 是隔離 Chrome 真實 WebGL A 版每個動作的八個等距相位截圖（攝影機固定），不是 AI 概念圖。studio 速度 1x/.25x 自由切換。舊 motion-gallery.jpg 的跑步衝刺照片不再代表現況。
 - 測試：node gait-qa.mjs（15 角色×5 組 3 週期；實際整腳網格最低 .003m、支撐 .005m；平放腳掌的縱向逐幀平均滑移四捨五入至 0.0000m、踝位置誤差最大 .0001m、綁定 IK reach clamp 0；run/sprint 有騰空期、walk 不騰空）；node gait-transition-qa.mjs（15角色×210幀，6.9→7.75→6.9 m/s 實際位置連續移動，支撐腳中段最大逐幀縱向滑移四捨五入至 0.0000m、reach clamps 0、最低 .0032m）。原 225 個動作採樣 15,510 幀仍通過，最差 -.0110m 在阿海 roll（非 gait）。80 種子 320 NPC 完賽及短按測試維持通過。正版 Mac Chrome 隔離 WebGL 軟體 GPU 捕獲 42 側面 + 8 三分之四視角真實畫面；手機尺寸預覽、開賽、短按攻擊，0 JS 例外。未實測物理手機 FPS、觸控、玩家手感；不能稱為完成商用美術/所有姿勢。手部原 A 握拳形狀和固定臉未變。
 - 因原 Mac/Cloud 有 private sample 及各代理未合併內容，只從上一個公開 tree 加入以下列出的 gait／studio 檔案，不回寫 C/B，也不覆蓋別的工作。其他機關及跑酷項目依原設計繼續。
+
+### 2027-01-02: All-action motion pass
+Preserve A. See `MOTION_REFERENCE.md` for exact source IDs and 15 action recipes; the Agent Sprite Forge 2D review method has been adapted to the live 3D skeleton. Never substitute synthetic contact sheets for real game rendering. Repeat the independent `motion-sample-test.mjs`, `forge-motion-qa.mjs`, gait tests, and visible contact-sheet/playback checks before further changes. Keep walk/run/sprint phase continuous; for one-shots, explicitly time preparation, impact, follow-through and recovery. User expects every action to be checked, not only the gait loops.
